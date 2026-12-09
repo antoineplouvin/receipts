@@ -25,6 +25,7 @@ from typing import Optional
 from .models import Decision, Flag, Folder, Status
 from .pipeline import Incoming, Outcome, decide_all, read_all
 from .reader import Reader
+from .rules import load_settings
 
 FOLDERS = {
     "Facture avec TVA": Folder.with_vat,
@@ -248,6 +249,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--period", default="2026-10")
     ap.add_argument("--only", help="comma-separated recap numbers, e.g. 3,7,104")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--settings", type=Path, default=Path.home() / "receipts/data/settings.json")
     ap.add_argument("--cached-only", action="store_true", help="use cached readings only, no API calls")
     args = ap.parse_args(argv)
 
@@ -278,7 +280,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         extractions = read_all(reader, incoming, workers=args.workers)
 
-    outcomes = {o.doc_id: o for o in decide_all(incoming, extractions, args.period)}
+    settings = load_settings(args.settings)
+    outcomes = {o.doc_id: o for o in decide_all(incoming, extractions, args.period, settings)}
     results = [score_row(t, outcomes[t.doc_id]) for t in truth if t.doc_id in outcomes]
     fix_swapped_pairs(results)
     out = write_report(results, args.data / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S"))

@@ -183,3 +183,19 @@ def test_same_numbered_label_twice():  # Experial: two "Acompte n°1"
     assert find_same_label_twice(docs, PERIOD) == {"d0", "d1"}
     d = decide(docs[0].ex, ctx(same_label_twice=True))
     assert d.status == Status.to_check
+
+
+def test_settings_file_and_capture_answer(tmp_path):
+    import json
+    from receipts.rules import load_settings
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"vehicles": [
+        {"name": "Van", "plate": "AA-111-AA", "kind": "utility", "fuel_vat_share": 1.0},
+        {"name": "Car", "plate": "BB-222-BB", "kind": "tourism", "fuel_vat_share": 0.8}]}))
+    s = load_settings(f)
+    fuel = dict(total_incl_vat=60.0, vat_total=10.0,
+                items=[Item(description="Gazole", amount_incl_vat=60.0, kind=ItemKind.fuel)])
+    assert decide(ex(**fuel), ctx(), s).vat_recoverable == 10.0
+    assert decide(ex(**fuel), ctx(vehicle_plate="BB222BB"), s).vat_recoverable == 8.0
+    # the answer given at capture wins over a plate read on the ticket
+    assert decide(ex(vehicle_plate="AA111AA", **fuel), ctx(vehicle_plate="BB-222-BB"), s).vat_recoverable == 8.0

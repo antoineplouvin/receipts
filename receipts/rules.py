@@ -44,6 +44,7 @@ class Settings:
     # Plate (letters/digits only, upper case) -> share, for vehicles other than the default.
     # Real plates live in the NAS settings, not in git.
     vehicle_fuel_shares: dict = field(default_factory=dict)
+    vehicles: list = field(default_factory=list)
 
     def fuel_share(self, plate: Optional[str]) -> float:
         key = re.sub(r"[^0-9A-Z]", "", (plate or "").upper())
@@ -53,12 +54,39 @@ class Settings:
 
 
 @dataclass
+class Vehicle:
+    name: str
+    plate: str
+    kind: str  # "utility" | "tourism"
+    fuel_vat_share: float
+
+
+def load_settings(path) -> "Settings":
+    """Settings file outside git (cpn-ops: ~/receipts/data/settings.json; NAS: the app's config)."""
+    import json
+    from pathlib import Path
+
+    p = Path(path)
+    if not p.exists():
+        return Settings()
+    raw = json.loads(p.read_text())
+    vehicles = [Vehicle(**v) for v in raw.get("vehicles", [])]
+    st = Settings(vehicles=vehicles)
+    default = next((v for v in vehicles if v.kind == "utility"), None)
+    if default:
+        st.fuel_vat_recoverable_share = default.fuel_vat_share
+    st.vehicle_fuel_shares = {re.sub(r"[^0-9A-Z]", "", v.plate.upper()): v.fuel_vat_share for v in vehicles}
+    return st
+
+
+@dataclass
 class DocContext:
     doc_id: str
     received_date: Optional[str]  # when the document reached us (email date, upload date)
     period: str  # month being booked, "YYYY-MM"
     duplicate_of: Optional[str] = None  # set by dedupe.find_duplicates
     same_label_twice: bool = False  # set by dedupe.find_same_label_twice
+    vehicle_plate: Optional[str] = None  # answered at capture ("Which car?"); beats the plate read on the ticket
     notes: list[str] = field(default_factory=list)
 
 
@@ -183,7 +211,7 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
             recoverable = vat_charged * share
             if is_fuel:
                 fuel_share = fuel_amount / base if base and fuel_amount else 1.0
-                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(ex.vehicle_plate)
+                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(ctx.vehicle_plate or ex.vehicle_plate)
     elif vat_charged and currency != "EUR" and vat_country == home and supplier_country != home:
         # e.g. a US seller charging French VAT in USD (Runway): recoverable, amount from the bank.
         flags.append(Flag.oss_french_vat)
