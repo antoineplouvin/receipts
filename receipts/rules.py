@@ -38,9 +38,16 @@ PERSONAL_KINDS = {ItemKind.alcohol, ItemKind.tobacco}
 @dataclass
 class Settings:
     home_country: str = "FR"
-    # Share of French VAT on diesel that is recoverable. October 2026 pack: 100 %
-    # (company vehicle). 80 % would apply to a passenger car: to confirm with Experial.
-    fuel_vat_recoverable_share: float = 1.0
+    # Share of French fuel VAT that is recoverable. Antoine (9 Dec 2026): the utility
+    # vehicle recovers 100 %, the tourism car (rarely used) 80 %.
+    fuel_vat_recoverable_share: float = 1.0  # default vehicle: the utility vehicle
+    # Plate (letters/digits only, upper case) -> share, for vehicles other than the default.
+    # Real plates live in the NAS settings, not in git.
+    vehicle_fuel_shares: dict = field(default_factory=dict)
+
+    def fuel_share(self, plate: Optional[str]) -> float:
+        key = re.sub(r"[^0-9A-Z]", "", (plate or "").upper())
+        return self.vehicle_fuel_shares.get(key, self.fuel_vat_recoverable_share)
     # Treat French tolls as non-recoverable (SPEC §5).
     tolls_non_recoverable: bool = True
 
@@ -176,7 +183,7 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
             recoverable = vat_charged * share
             if is_fuel:
                 fuel_share = fuel_amount / base if base and fuel_amount else 1.0
-                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_vat_recoverable_share
+                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(ex.vehicle_plate)
     elif vat_charged and currency != "EUR" and vat_country == home and supplier_country != home:
         # e.g. a US seller charging French VAT in USD (Runway): recoverable, amount from the bank.
         flags.append(Flag.oss_french_vat)

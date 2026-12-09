@@ -120,6 +120,7 @@ class Extraction(BaseModel):
     items: List[Item] = Field(default_factory=list)
     fuel_liters: Optional[float] = None
     fuel_type: Optional[str] = None
+    vehicle_plate: Optional[str] = Field(None, description="Vehicle registration plate if printed (fleet/fuel cards often print it)")
 
     city: Optional[str] = None
     summary_fr: str = Field(description="One short line in French: what was bought (e.g. 'Nuit d'hôtel à Mirano')")

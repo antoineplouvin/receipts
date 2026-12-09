@@ -79,6 +79,14 @@ def test_fuel_share_setting():
     assert d.vat_recoverable == 8.0
 
 
+def test_tourism_car_by_plate():
+    s = Settings(vehicle_fuel_shares={"AB123CD": 0.8})
+    fuel = dict(total_incl_vat=60.0, vat_total=10.0,
+                items=[Item(description="Gazole", amount_incl_vat=60.0, kind=ItemKind.fuel)])
+    assert decide(ex(vehicle_plate="ab-123-cd", **fuel), ctx(), s).vat_recoverable == 8.0
+    assert decide(ex(**fuel), ctx(), s).vat_recoverable == 10.0  # no plate: utility vehicle
+
+
 def test_foreign_fuel_with_beer():  # Petrol Sežana: beer to exclude, Slovenian VAT
     d = decide(ex(supplier_country="SI", vat_country="SI", total_incl_vat=53.0, vat_total=9.5,
                   items=[Item(description="Diesel", amount_incl_vat=50.0, kind=ItemKind.fuel),

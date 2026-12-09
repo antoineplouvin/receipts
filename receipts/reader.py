@@ -23,7 +23,7 @@ from .wire import to_internal, wire_model
 
 MODEL = os.environ.get("RECEIPTS_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("RECEIPTS_EFFORT", "medium")
-PROMPT_VERSION = "2026-12-09.2"  # bump when SYSTEM_PROMPT or the schema changes: invalidates the cache
+PROMPT_VERSION = "2026-12-09.3"  # bump when SYSTEM_PROMPT or the schema changes: invalidates the cache
 
 MAX_IMAGE_BYTES = 4_500_000  # API limit is 5 MB per image (base64 adds ~33 %)
 MAX_IMAGE_SIDE = 2400
