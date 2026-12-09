@@ -11,6 +11,7 @@ Order of precedence (from the October 2026 manual check):
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
@@ -48,12 +49,44 @@ class Settings:
     # Real plates live in the NAS settings, not in git.
     vehicle_fuel_shares: dict = field(default_factory=dict)
     vehicles: list = field(default_factory=list)
+    # Known people (owner, staff, crew). Later the crew list comes from CPN Travels per mission.
+    people: list = field(default_factory=list)
 
     def fuel_share(self, plate: Optional[str]) -> float:
         key = re.sub(r"[^0-9A-Z]", "", (plate or "").upper())
         return self.vehicle_fuel_shares.get(key, self.fuel_vat_recoverable_share)
     # Treat French tolls as non-recoverable (SPEC §5).
     tolls_non_recoverable: bool = True
+
+
+@dataclass
+class Person:
+    name: str
+    role: str  # "owner" | "staff" | "crew" | "associate"
+    business_from: Optional[str] = None  # YYYY-MM-DD; None = always
+    business_until: Optional[str] = None  # YYYY-MM-DD; None = no end
+
+    def is_business_on(self, date: Optional[str]) -> bool:
+        if not date:
+            return True
+        return (self.business_from or "0000") <= date <= (self.business_until or "9999")
+
+
+def _tokens(name: str) -> set[str]:
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return {t for t in re.split(r"[^a-z]+", s) if len(t) > 1}
+
+
+def match_person(traveller: str, people: list) -> Optional["Person"]:
+    """A traveller matches a person when all of the person's name words appear in it
+    (tickets print "PLOUVIN Antoine", "M. Antoine Plouvin", "Antoine Plouvin (60+)")."""
+    t = _tokens(traveller)
+    best = None
+    for p in people:
+        pt = _tokens(p.name)
+        if pt and pt <= t and (best is None or len(pt) > len(_tokens(best.name))):
+            best = p
+    return best
 
 
 @dataclass
@@ -74,7 +107,7 @@ def load_settings(path) -> "Settings":
         return Settings()
     raw = json.loads(p.read_text())
     vehicles = [Vehicle(**v) for v in raw.get("vehicles", [])]
-    st = Settings(vehicles=vehicles)
+    st = Settings(vehicles=vehicles, people=[Person(**p) for p in raw.get("people", [])])
     default = next((v for v in vehicles if v.kind == "utility"), None)
     if default:
         st.fuel_vat_recoverable_share = default.fuel_vat_share
@@ -226,6 +259,17 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     if not vat_charged and nature_amount and nature_amount >= 0.5 * item_total:
         flags.append(Flag.non_recoverable_by_nature)
 
+    # Who travelled: unknown people or known non-business people go to review.
+    if settings.people:
+        for name in ex.traveller_names:
+            person = match_person(name, settings.people)
+            if person is None:
+                flags.append(Flag.unknown_traveller)
+                notes.append(f"Voyageur non reconnu : {name} — équipe ou dépense personnelle ?")
+            elif not person.is_business_on(real_date):
+                flags.append(Flag.personal_traveller)
+                notes.append(f"{person.name} : frais non pris en charge par la société à cette date — dépense personnelle ?")
+
     if ctx.same_label_twice:
         flags.append(Flag.same_label_twice)
         notes.append("Le même libellé numéroté est facturé deux fois ce mois-ci par ce fournisseur")
@@ -234,7 +278,7 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     status = Status.ok
     if {Flag.personal_items, Flag.shop_items_on_fuel, Flag.card_slip_only, Flag.not_an_invoice} & set(flags):
         status = Status.note
-    if {Flag.oss_french_vat, Flag.same_label_twice} & set(flags):
+    if {Flag.oss_french_vat, Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller} & set(flags):
         status = Status.to_check
 
     # 4. Other month: filed in its real month (SPEC §5 "wrong month").

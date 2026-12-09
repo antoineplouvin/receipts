@@ -122,6 +122,9 @@ class Extraction(BaseModel):
     fuel_type: Optional[str] = None
     vehicle_plate: Optional[str] = Field(None, description="Vehicle registration plate if printed (fleet/fuel cards often print it)")
 
+    traveller_names: List[str] = Field(
+        default_factory=list, description="Passenger / guest / traveller names printed (train, flight, ferry, hotel, rental)"
+    )
     city: Optional[str] = None
     summary_fr: str = Field(description="One short line in French: what was bought (e.g. 'Nuit d'hôtel à Mirano')")
     reading_doubts: List[str] = Field(
@@ -170,6 +173,8 @@ class Flag(str, Enum):
     unreadable = "UNREADABLE"
     reading_doubt = "READING_DOUBT"
     same_label_twice = "SAME_LABEL_TWICE"  # same supplier bills the same label twice in the month
+    unknown_traveller = "UNKNOWN_TRAVELLER"  # a traveller who is not known staff/crew
+    personal_traveller = "PERSONAL_TRAVELLER"  # a known person whose costs are not (or no longer) business
 
 
 class Decision(BaseModel):

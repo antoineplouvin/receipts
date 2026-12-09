@@ -23,7 +23,7 @@ from .wire import to_internal, wire_model
 
 MODEL = os.environ.get("RECEIPTS_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("RECEIPTS_EFFORT", "medium")
-PROMPT_VERSION = "2026-12-09.4"  # bump when SYSTEM_PROMPT or the schema changes: invalidates the cache
+PROMPT_VERSION = "2026-12-09.5"  # bump when SYSTEM_PROMPT or the schema changes: invalidates the cache
 
 MAX_IMAGE_BYTES = 4_500_000  # API limit is 5 MB per image (base64 adds ~33 %)
 MAX_IMAGE_SIDE = 2400
@@ -44,6 +44,7 @@ Rules:
 - issue_date is the date of the document itself (invoice date, ticket date, booking date), \
   not the stay date and not the date an email was forwarded.
 - For hotel/Airbnb/booking documents, put the stay dates in service_start/service_end.
+- List every passenger, guest or traveller name printed (train, flight, ferry, hotel, car rental) in traveller_names.
 - vat_country is the country whose VAT is charged: a foreign company charging French VAT (20 %) is vat_country FR.
 - supplier_country is where the seller is established (from its address or VAT number prefix).
 - Classify each line item. A fuel ticket with a beer on it has one fuel item and one alcohol item.

@@ -222,3 +222,18 @@ def test_foreign_or_hotel_payment_ticket_needs_no_invoice_request():
     hotel = decide(ex(doc_type=DocType.payment_receipt, issue_date="2026-03-05", vat_total=0, supplier_country="IT",
                       items=[Item(description="Room", amount_incl_vat=120.0, kind=ItemKind.accommodation)]), ctx())
     assert hotel.status == Status.other_month and Flag.not_an_invoice not in hotel.flags
+
+
+def test_travellers():
+    from receipts.rules import Person
+    s = Settings(people=[Person(name="Alice Martin", role="owner"), Person(name="Bob Crew", role="crew"),
+                         Person(name="Carl Martin", role="associate", business_until="2026-12-31")])
+    train = dict(items=[Item(description="Train", amount_incl_vat=50.0, kind=ItemKind.passenger_transport)], vat_total=0)
+    assert decide(ex(traveller_names=["MARTIN Alice", "Bob Crew"], **train), ctx(), s).status == Status.ok
+    # Carl matches himself, not "Alice Martin" (needs all name words)
+    assert decide(ex(traveller_names=["Carl Martin (60+)"], **train), ctx(), s).status == Status.ok
+    late = decide(ex(issue_date="2027-01-15", traveller_names=["Carl Martin"], **train),
+                  DocContext(doc_id="d", received_date=None, period="2027-01"), s)
+    assert late.status == Status.to_check and Flag.personal_traveller in late.flags
+    stranger = decide(ex(traveller_names=["Zoe Unknown"], **train), ctx(), s)
+    assert stranger.status == Status.to_check and Flag.unknown_traveller in stranger.flags
