@@ -199,3 +199,26 @@ def test_settings_file_and_capture_answer(tmp_path):
     assert decide(ex(**fuel), ctx(vehicle_plate="BB222BB"), s).vat_recoverable == 8.0
     # the answer given at capture wins over a plate read on the ticket
     assert decide(ex(vehicle_plate="AA111AA", **fuel), ctx(vehicle_plate="BB-222-BB"), s).vat_recoverable == 8.0
+
+
+def test_payment_to_fine_collector_is_a_fine():  # NIVI SpA, unreadable email
+    d = decide(ex(doc_type=DocType.payment_receipt, is_expense_evidence=False, supplier_name="NIVI SPA", total_incl_vat=None), ctx())
+    assert d.status == Status.to_check and Flag.fine in d.flags
+
+
+def test_monthly_receipts_sharing_a_customer_id_are_not_duplicates():  # Castr
+    docs = [doc(i, doc_type=DocType.payment_receipt, supplier_name="Castr", document_number=f"10{i}0-2000",
+                refers_to_document_number="CUST01", issue_date=f"2026-0{i + 1}-26", total_incl_vat=20.0) for i in range(3)]
+    assert find_duplicates(docs) == {}
+
+
+def test_order_confirmation_with_its_own_number():  # ASFINAG: invoice no. vs order no.
+    docs = [doc(0, doc_type=DocType.invoice, supplier_name="ASFINAG", document_number="400000000001", total_incl_vat=12.0),
+            doc(1, doc_type=DocType.order_confirmation, supplier_name="ASFINAG", document_number="B26X0000001", total_incl_vat=12.0)]
+    assert find_duplicates(docs) == {"d1": "d0"}
+
+
+def test_foreign_or_hotel_payment_ticket_needs_no_invoice_request():
+    hotel = decide(ex(doc_type=DocType.payment_receipt, issue_date="2026-03-05", vat_total=0, supplier_country="IT",
+                      items=[Item(description="Room", amount_incl_vat=120.0, kind=ItemKind.accommodation)]), ctx())
+    assert hotel.status == Status.other_month and Flag.not_an_invoice not in hotel.flags

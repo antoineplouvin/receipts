@@ -60,8 +60,17 @@ def _same_amount(a: Extraction, b: Extraction) -> bool:
     return abs(a.total_incl_vat - b.total_incl_vat) <= 0.01
 
 
-def _refs(ex: Extraction) -> set[str]:
-    return {r for r in (norm_ref(ex.document_number), norm_ref(ex.booking_reference), norm_ref(ex.refers_to_document_number)) if r}
+def _ids(ex: Extraction) -> set[str]:
+    """The document's own identifiers (its number, its booking/order number)."""
+    return {r for r in (norm_ref(ex.document_number), norm_ref(ex.booking_reference)) if r}
+
+
+def _linked(a: Extraction, b: Extraction) -> bool:
+    """Same identifier, or one document refers to the other's identifier. Two documents that
+    merely refer to the same thing (e.g. the same customer/subscription id on monthly
+    receipts) are NOT linked."""
+    ra, rb = norm_ref(a.refers_to_document_number), norm_ref(b.refers_to_document_number)
+    return bool(_ids(a) & _ids(b)) or (ra in _ids(b) if ra else False) or (rb in _ids(a) if rb else False)
 
 
 def find_duplicates(docs: list[Doc]) -> dict[str, str]:
@@ -83,14 +92,18 @@ def find_duplicates(docs: list[Doc]) -> dict[str, str]:
             same = False
             if a.file_hash and a.file_hash == b.file_hash:
                 same = True
-            elif _refs(a.ex) & _refs(b.ex) and (_same_amount(a.ex, b.ex) or {a.ex.doc_type, b.ex.doc_type} & WEAK_TYPES):
+            elif _linked(a.ex, b.ex) and (_same_amount(a.ex, b.ex) or {a.ex.doc_type, b.ex.doc_type} & WEAK_TYPES):
                 same = True
             elif (
                 norm_name(a.ex.supplier_name) and norm_name(a.ex.supplier_name) == norm_name(b.ex.supplier_name)
                 and a.ex.issue_date and a.ex.issue_date == b.ex.issue_date
                 and a.ex.total_incl_vat is not None and _same_amount(a.ex, b.ex)
-                and ({a.ex.doc_type, b.ex.doc_type} & WEAK_TYPES or a.ex.doc_type == b.ex.doc_type == DocType.booking_confirmation)
-                and not (_refs(a.ex) and _refs(b.ex) and not (_refs(a.ex) & _refs(b.ex)))
+                and (
+                    # a confirmation/slip next to the real document: their numbers naturally differ
+                    (len({a.ex.doc_type, b.ex.doc_type} & WEAK_TYPES) == 1 and a.ex.doc_type != b.ex.doc_type)
+                    # two documents of the same kind: only without conflicting numbers
+                    or (a.ex.doc_type == b.ex.doc_type and not (_ids(a.ex) and _ids(b.ex) and not (_ids(a.ex) & _ids(b.ex))))
+                )
             ):
                 # No shared reference, but same supplier, day and amount, and one of them is only a
                 # confirmation / slip (e.g. vignette ticket + its order confirmation).

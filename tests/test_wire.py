@@ -15,3 +15,13 @@ def test_round_trip_empty_strings_become_none():
                 total_incl_vat=10.0, total_excl_vat=None, vat_total=0.0, amount_in_eur_shown=None, fuel_liters=None)
     ex = to_internal(Extraction, W.model_validate(data))
     assert ex.doc_type == DocType.invoice and ex.supplier_name is None and ex.total_incl_vat == 10.0
+
+
+def test_cache_lookup_matches_read(tmp_path):
+    import json
+    from receipts.reader import Reader
+    f = tmp_path / "a.pdf"; f.write_bytes(b"%PDF fake")
+    r = Reader(tmp_path / "cache")
+    ex = Extraction(doc_type=DocType.invoice, is_expense_evidence=True, summary_fr="x")
+    r._cache_path(r._digest([f])).write_text(json.dumps({"extraction": ex.model_dump(mode="json")}))
+    assert r.cached(f) == ex and r.read(f) == ex  # read() hits the same cache entry, no API call

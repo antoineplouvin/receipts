@@ -23,7 +23,7 @@ from .wire import to_internal, wire_model
 
 MODEL = os.environ.get("RECEIPTS_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("RECEIPTS_EFFORT", "medium")
-PROMPT_VERSION = "2026-12-09.3"  # bump when SYSTEM_PROMPT or the schema changes: invalidates the cache
+PROMPT_VERSION = "2026-12-09.4"  # bump when SYSTEM_PROMPT or the schema changes: invalidates the cache
 
 MAX_IMAGE_BYTES = 4_500_000  # API limit is 5 MB per image (base64 adds ~33 %)
 MAX_IMAGE_SIDE = 2400
@@ -50,6 +50,8 @@ Rules:
 - A card terminal slip that shows only an amount, date and merchant is doc_type card_slip.
 - A "payment received" / "receipt" that refers to an invoice number is payment_receipt, with that number \
   in refers_to_document_number.
+- A traffic fine, a penalty, or a payment to a body that collects fines (e.g. NIVI SpA in Italy, municipal \
+  police, ANTAI) is doc_type fine_or_penalty, even when only the payment confirmation is shown.
 - Emails that only advertise, announce terms, summarise an account, or say a payment failed are not expense evidence.
 - If something is unreadable, cut off or contradictory, say so in reading_doubts. Never guess silently.
 """
@@ -113,8 +115,12 @@ class Reader:
     def _cache_path(self, digest: str) -> Path:
         return self.cache_dir / f"{digest}.{PROMPT_VERSION}.{MODEL}.json"
 
-    def cached(self, path: Path) -> Optional[Extraction]:
-        p = self._cache_path(file_hash(path))
+    @staticmethod
+    def _digest(paths: list[Path]) -> str:
+        return hashlib.sha256("".join(file_hash(p) for p in paths).encode()).hexdigest()
+
+    def cached(self, path: Path, extra_pages: list[Path] | None = None) -> Optional[Extraction]:
+        p = self._cache_path(self._digest([Path(path)] + [Path(x) for x in (extra_pages or [])]))
         if p.exists():
             return Extraction.model_validate(json.loads(p.read_text())["extraction"])
         return None
@@ -122,7 +128,7 @@ class Reader:
     def read(self, path: Path, extra_pages: list[Path] | None = None) -> Extraction:
         """Read a document; `extra_pages` are further photos of the same long ticket."""
         paths = [Path(path)] + [Path(p) for p in (extra_pages or [])]
-        digest = hashlib.sha256("".join(file_hash(p) for p in paths).encode()).hexdigest()
+        digest = self._digest(paths)
         cache = self._cache_path(digest)
         if cache.exists():
             return Extraction.model_validate(json.loads(cache.read_text())["extraction"])

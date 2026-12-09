@@ -21,6 +21,9 @@ EU = {
     "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
 }
 
+# Bodies that collect traffic fines: a payment to them is a fine, whatever the document says.
+FINE_COLLECTORS = re.compile(r"\b(nivi|antai|polizia\s+(municipale|locale)|police\s+municipale|bu(ß|ss)geld|multa|mandat\s+de\s+paiement)\b", re.I)
+
 NON_RECEIPT_TYPES = {
     DocType.marketing_or_info_email,
     DocType.terms_email,
@@ -141,7 +144,7 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
         )
 
     # 1. Fines: never an expense to deduct (SPEC §5).
-    if ex.doc_type == DocType.fine_or_penalty:
+    if ex.doc_type == DocType.fine_or_penalty or FINE_COLLECTORS.search(f"{ex.supplier_name or ''} {ex.supplier_legal_name or ''}"):
         flags.append(Flag.fine)
         notes.append("Probablement une amende : non déductible, ne pas comptabiliser en charge")
         return result(Folder.duplicate_or_non_receipt, Status.to_check)
@@ -179,7 +182,11 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     if ex.doc_type == DocType.card_slip:
         flags.append(Flag.card_slip_only)
         notes.append("Ticket de carte seul (pas de détail)")
-    if ex.doc_type in (DocType.payment_receipt, DocType.order_confirmation) and not ex.refers_to_document_number:
+    # Ask for the real invoice only where it would let us recover French VAT.
+    invoice_would_help = (supplier_country in (None, home)) and nature_amount < 0.5 * (item_total or 1) and not (
+        ex.supplier_name and re.search(r"booking\.com|airbnb", ex.supplier_name, re.I)
+    )
+    if ex.doc_type in (DocType.payment_receipt, DocType.order_confirmation) and not ex.refers_to_document_number and invoice_would_help:
         flags.append(Flag.not_an_invoice)
         notes.append("Ticket de paiement, pas une facture : demander la facture")
 

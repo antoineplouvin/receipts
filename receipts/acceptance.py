@@ -145,7 +145,10 @@ def score_row(t: Truth, o: Outcome) -> RowResult:
         return RowResult(t, o, checks, False if t.status_label in PENNYLANE_ERROR_STATUSES else None)
 
     checks["folder"] = d.folder == t.folder
-    checks["status"] = d.status == STATUSES.get(t.status_label)
+    expected = STATUSES.get(t.status_label)
+    if t.status_label == "Corrigé" and t.folder == Folder.other_month:
+        expected = Status.other_month  # corrected by hand, then filed in its real month
+    checks["status"] = d.status == expected
     checks["date"] = d.real_date == t.real_date if t.folder != Folder.duplicate_or_non_receipt else None
     if t.folder == Folder.duplicate_or_non_receipt:
         checks["amount"] = None  # recap often sets 0 for non-receipts
