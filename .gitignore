@@ -1,0 +1,17 @@
+# never commit secrets or real documents (CLAUDE.md: money data is sensitive)
+.env
+*.env
+data/
+cache/
+runs/
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.xlsx
+!tests/fixtures/*.pdf
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

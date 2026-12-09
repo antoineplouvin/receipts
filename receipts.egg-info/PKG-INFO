@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: receipts
+Version: 0.1.0
+Summary: CyclingPro.net receipts: capture, read, check and classify supplier documents before Pennylane
+Requires-Python: >=3.11
+Requires-Dist: anthropic>=2.18
+Requires-Dist: pydantic>=2.10
+Requires-Dist: openpyxl>=3.1
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"

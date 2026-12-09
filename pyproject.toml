@@ -1,0 +1,12 @@
+[project]
+name = "receipts"
+version = "0.1.0"
+description = "CyclingPro.net receipts: capture, read, check and classify supplier documents before Pennylane"
+requires-python = ">=3.11"
+dependencies = ["anthropic>=2.18", "pydantic>=2.10", "openpyxl>=3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

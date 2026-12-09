@@ -1,0 +1,209 @@
+"""Accounting rules: from what a document says (`Extraction`) to where it goes (`Decision`).
+
+Deterministic on purpose: every outcome can be traced to a rule below, and the
+rules are tested without calling the API. Settings that are an accounting choice
+(not a fact) live in `Settings` so Antoine / Experial can confirm them.
+
+Order of precedence (from the October 2026 manual check):
+  non-receipt / fine  >  duplicate  >  other month  >  fuel  >  with / without VAT
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Iterable, Optional
+
+from .models import Decision, DocType, Extraction, Flag, Folder, ItemKind, Status
+
+EU = {
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "EL", "HR", "HU", "IE",
+    "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+}
+
+NON_RECEIPT_TYPES = {
+    DocType.marketing_or_info_email,
+    DocType.terms_email,
+    DocType.account_statement,
+    DocType.payment_failed_notice,
+    DocType.credit_note_or_refund,
+    DocType.quote,
+}
+
+# French VAT on these is not recoverable (SPEC §5: hotels, transport, tolls).
+NON_RECOVERABLE_KINDS = {ItemKind.accommodation, ItemKind.passenger_transport, ItemKind.toll_vignette}
+PERSONAL_KINDS = {ItemKind.alcohol, ItemKind.tobacco}
+
+
+@dataclass
+class Settings:
+    home_country: str = "FR"
+    # Share of French VAT on diesel that is recoverable. October 2026 pack: 100 %
+    # (company vehicle). 80 % would apply to a passenger car: to confirm with Experial.
+    fuel_vat_recoverable_share: float = 1.0
+    # Treat French tolls as non-recoverable (SPEC §5).
+    tolls_non_recoverable: bool = True
+
+
+@dataclass
+class DocContext:
+    doc_id: str
+    received_date: Optional[str]  # when the document reached us (email date, upload date)
+    period: str  # month being booked, "YYYY-MM"
+    duplicate_of: Optional[str] = None  # set by dedupe.find_duplicates
+    same_label_twice: bool = False  # set by dedupe.find_same_label_twice
+    notes: list[str] = field(default_factory=list)
+
+
+def _month(date: Optional[str]) -> Optional[str]:
+    return date[:7] if date and re.match(r"^\d{4}-\d{2}", date) else None
+
+
+def _amount(items: Iterable, kinds: set) -> float:
+    return sum((i.amount_incl_vat or 0.0) for i in items if i.kind in kinds)
+
+
+def _round(x: float) -> float:
+    return round(x + 1e-9, 2)
+
+
+def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> Decision:
+    flags: list[Flag] = []
+    notes: list[str] = list(ctx.notes)
+    home = settings.home_country
+
+    real_date = ex.issue_date or ex.payment_date
+    currency = (ex.currency or "EUR").upper()
+    total = ex.total_incl_vat
+    if currency != "EUR":
+        flags.append(Flag.foreign_currency)
+        notes.append(f"Montant en {currency} : le montant en EUR vient de la ligne bancaire")
+        total = ex.amount_in_eur_shown  # None until matched with the bank
+    vat_charged = ex.vat_total or 0.0
+    if currency != "EUR":
+        vat_charged = 0.0 if not ex.vat_total else vat_charged  # in document currency; converted later
+    vat_country = (ex.vat_country or (ex.supplier_country if vat_charged else None) or "").upper() or None
+    supplier_country = (ex.supplier_country or "").upper() or None
+
+    if ex.reading_doubts:
+        flags.append(Flag.reading_doubt)
+        notes += [f"Lecture : {d}" for d in ex.reading_doubts]
+
+    def result(folder: Folder, status: Status, vat_recoverable: float = 0.0) -> Decision:
+        return Decision(
+            folder=folder,
+            status=status,
+            real_date=real_date,
+            supplier=ex.supplier_name,
+            reference=ex.document_number or ex.booking_reference,
+            total_incl_vat=total,
+            currency=currency,
+            vat_charged=_round(vat_charged),
+            vat_recoverable=_round(vat_recoverable),
+            flags=list(dict.fromkeys(flags)),
+            duplicate_of=ctx.duplicate_of,
+            notes=notes,
+        )
+
+    # 1. Fines: never an expense to deduct (SPEC §5).
+    if ex.doc_type == DocType.fine_or_penalty:
+        flags.append(Flag.fine)
+        notes.append("Probablement une amende : non déductible, ne pas comptabiliser en charge")
+        return result(Folder.duplicate_or_non_receipt, Status.to_check)
+
+    # 2. Not a receipt at all.
+    if ex.doc_type in NON_RECEIPT_TYPES or not ex.is_expense_evidence:
+        flags.append(Flag.non_receipt)
+        if ex.doc_type == DocType.credit_note_or_refund or (total or 0) < 0:
+            flags.append(Flag.refund)
+        return result(Folder.duplicate_or_non_receipt, Status.non_receipt)
+
+    # 3. Duplicate of a document we keep.
+    if ctx.duplicate_of:
+        flags.append(Flag.duplicate)
+        return result(Folder.duplicate_or_non_receipt, Status.duplicate)
+
+    # --- VAT that can be recovered -------------------------------------------------
+    items = ex.items
+    item_total = sum((i.amount_incl_vat or 0.0) for i in items) or (ex.total_incl_vat or 0.0)
+    fuel_amount = _amount(items, {ItemKind.fuel})
+    is_fuel = fuel_amount > 0 and fuel_amount >= 0.5 * item_total or (ex.fuel_liters or 0) > 0 and not items
+    personal_amount = _amount(items, PERSONAL_KINDS)
+    shop_amount = _amount(items, {ItemKind.food_drink, ItemKind.shop_other}) if is_fuel else 0.0
+    non_recoverable_kinds = set(NON_RECOVERABLE_KINDS)
+    if not settings.tolls_non_recoverable:
+        non_recoverable_kinds.discard(ItemKind.toll_vignette)
+    nature_amount = _amount(items, non_recoverable_kinds)
+
+    if personal_amount:
+        flags.append(Flag.personal_items)
+        notes.append(f"Dépense personnelle à exclure : {personal_amount:.2f} € ({', '.join(i.description for i in items if i.kind in PERSONAL_KINDS)})")
+    if shop_amount:
+        flags.append(Flag.shop_items_on_fuel)
+        notes.append(f"Achats boutique sur le ticket carburant : {shop_amount:.2f} €")
+    if ex.doc_type == DocType.card_slip:
+        flags.append(Flag.card_slip_only)
+        notes.append("Ticket de carte seul (pas de détail)")
+    if ex.doc_type in (DocType.payment_receipt, DocType.order_confirmation) and not ex.refers_to_document_number:
+        flags.append(Flag.not_an_invoice)
+        notes.append("Ticket de paiement, pas une facture : demander la facture")
+
+    if ex.reverse_charge_mention or (
+        vat_charged == 0 and supplier_country and supplier_country != home and not ex.vat_exemption_mention
+        and supplier_country in EU and ex.buyer_vat_number_on_document
+    ):
+        flags.append(Flag.reverse_charge)
+    if ex.vat_exemption_mention and vat_charged == 0:
+        flags.append(Flag.vat_exempt_supplier)
+        notes.append(ex.vat_exemption_mention)
+
+    recoverable = 0.0
+    if vat_charged and currency == "EUR":
+        if vat_country and vat_country != home:
+            flags.append(Flag.foreign_vat)
+            notes.append(f"TVA {vat_country} {vat_charged:.2f} € non récupérable en France")
+        else:
+            if supplier_country and supplier_country != home:
+                flags.append(Flag.oss_french_vat)
+                notes.append("TVA FR facturée par un prestataire étranger (OSS) : donner le n° TVA intracom au fournisseur")
+            base = item_total or (ex.total_incl_vat or 0.0)
+            excluded = personal_amount + nature_amount
+            if is_fuel:
+                excluded += shop_amount
+            share = max(0.0, (base - excluded) / base) if base else 1.0
+            if nature_amount and nature_amount >= 0.5 * base:
+                flags.append(Flag.non_recoverable_by_nature)
+            recoverable = vat_charged * share
+            if is_fuel:
+                fuel_share = fuel_amount / base if base and fuel_amount else 1.0
+                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_vat_recoverable_share
+    elif vat_charged and currency != "EUR" and vat_country == home and supplier_country != home:
+        # e.g. a US seller charging French VAT in USD (Runway): recoverable, amount from the bank.
+        flags.append(Flag.oss_french_vat)
+        notes.append("TVA FR facturée en devise par un prestataire étranger (OSS) : montant EUR à reprendre du relevé")
+    if not vat_charged and nature_amount and nature_amount >= 0.5 * item_total:
+        flags.append(Flag.non_recoverable_by_nature)
+
+    if ctx.same_label_twice:
+        flags.append(Flag.same_label_twice)
+        notes.append("Le même libellé numéroté est facturé deux fois ce mois-ci par ce fournisseur")
+
+    # --- status ------------------------------------------------------------------
+    status = Status.ok
+    if {Flag.personal_items, Flag.shop_items_on_fuel, Flag.card_slip_only, Flag.not_an_invoice} & set(flags):
+        status = Status.note
+    if {Flag.oss_french_vat, Flag.same_label_twice} & set(flags):
+        status = Status.to_check
+
+    # 4. Other month: filed in its real month (SPEC §5 "wrong month").
+    if _month(real_date) and _month(real_date) != ctx.period:
+        flags.append(Flag.other_month)
+        notes.insert(0, f"Pièce de {real_date[5:7]}/{real_date[:4]} reçue en {ctx.period[5:]}/{ctx.period[:4]}")
+        return result(Folder.other_month, status if status != Status.ok else Status.other_month, recoverable)
+
+    # 5. Fuel / with VAT / without VAT.
+    if is_fuel:
+        return result(Folder.fuel, status, recoverable)
+    if Flag.oss_french_vat in flags or recoverable > 0:
+        return result(Folder.with_vat, status, recoverable)
+    return result(Folder.without_vat, status, 0.0)
