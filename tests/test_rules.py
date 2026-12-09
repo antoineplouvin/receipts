@@ -237,3 +237,13 @@ def test_travellers():
     assert late.status == Status.to_check and Flag.personal_traveller in late.flags
     stranger = decide(ex(traveller_names=["Zoe Unknown"], **train), ctx(), s)
     assert stranger.status == Status.to_check and Flag.unknown_traveller in stranger.flags
+
+
+def test_usual_vehicle_of_the_sender():  # crew 2 usually takes the tourism car
+    from receipts.rules import Person
+    s = Settings(vehicle_fuel_shares={"BB222BB": 0.8},
+                 people=[Person(name="Bob Crew", role="crew", usual_vehicle_plate="BB-222-BB")])
+    fuel = dict(total_incl_vat=60.0, vat_total=10.0, items=[Item(description="Gazole", amount_incl_vat=60.0, kind=ItemKind.fuel)])
+    assert decide(ex(**fuel), ctx(captured_by="Bob Crew"), s).vat_recoverable == 8.0
+    assert decide(ex(**fuel), ctx(captured_by="Bob Crew", vehicle_plate="AA111AA"), s).vat_recoverable == 10.0  # answer wins
+    assert decide(ex(**fuel), ctx(), s).vat_recoverable == 10.0

@@ -65,6 +65,7 @@ class Person:
     role: str  # "owner" | "staff" | "crew" | "associate"
     business_from: Optional[str] = None  # YYYY-MM-DD; None = always
     business_until: Optional[str] = None  # YYYY-MM-DD; None = no end
+    usual_vehicle_plate: Optional[str] = None  # e.g. crew 2 usually takes the tourism car
 
     def is_business_on(self, date: Optional[str]) -> bool:
         if not date:
@@ -123,6 +124,7 @@ class DocContext:
     duplicate_of: Optional[str] = None  # set by dedupe.find_duplicates
     same_label_twice: bool = False  # set by dedupe.find_same_label_twice
     vehicle_plate: Optional[str] = None  # answered at capture ("Which car?"); beats the plate read on the ticket
+    captured_by: Optional[str] = None  # person who sent the document (magic link / email sender)
     notes: list[str] = field(default_factory=list)
 
 
@@ -136,6 +138,20 @@ def _amount(items: Iterable, kinds: set) -> float:
 
 def _round(x: float) -> float:
     return round(x + 1e-9, 2)
+
+
+def vehicle_for_fuel(ex: Extraction, ctx: "DocContext", settings: "Settings") -> Optional[str]:
+    """Which car a fuel ticket is for: the answer given at capture, else the plate printed on the
+    ticket, else the usual car of the person who sent it, else None (= default utility vehicle)."""
+    if ctx.vehicle_plate:
+        return ctx.vehicle_plate
+    if ex.vehicle_plate:
+        return ex.vehicle_plate
+    if ctx.captured_by and settings.people:
+        person = match_person(ctx.captured_by, settings.people)
+        if person and person.usual_vehicle_plate:
+            return person.usual_vehicle_plate
+    return None
 
 
 def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> Decision:
@@ -251,7 +267,7 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
             recoverable = vat_charged * share
             if is_fuel:
                 fuel_share = fuel_amount / base if base and fuel_amount else 1.0
-                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(ctx.vehicle_plate or ex.vehicle_plate)
+                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(vehicle_for_fuel(ex, ctx, settings))
     elif vat_charged and currency != "EUR" and vat_country == home and supplier_country != home:
         # e.g. a US seller charging French VAT in USD (Runway): recoverable, amount from the bank.
         flags.append(Flag.oss_french_vat)
