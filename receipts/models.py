@@ -98,6 +98,7 @@ class Extraction(BaseModel):
 
     issue_date: Optional[str] = Field(None, description="YYYY-MM-DD, the date printed as document/invoice/ticket date")
     payment_date: Optional[str] = Field(None, description="YYYY-MM-DD if a payment date is shown")
+    due_date: Optional[str] = Field(None, description="YYYY-MM-DD payment due date (date d'échéance) if the document shows one")
     service_start: Optional[str] = Field(None, description="YYYY-MM-DD start of stay/subscription period, if any")
     service_end: Optional[str] = Field(None, description="YYYY-MM-DD end of stay/subscription period, if any")
 

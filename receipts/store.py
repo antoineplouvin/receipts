@@ -75,6 +75,13 @@ CREATE TABLE IF NOT EXISTS events (
   detail TEXT
 );
 CREATE INDEX IF NOT EXISTS events_doc ON events(doc_id);
+CREATE TABLE IF NOT EXISTS emails (
+  key TEXT PRIMARY KEY,            -- Message-ID (or hash of the raw e-mail)
+  at TEXT NOT NULL,
+  eml_path TEXT NOT NULL,
+  mailbox TEXT,
+  documents INTEGER NOT NULL
+);
 """
 
 
@@ -223,3 +230,14 @@ class Store:
     def history(self, doc_id: str) -> list[dict]:
         with self._conn() as c:
             return [dict(r) for r in c.execute("SELECT at, who, kind, detail FROM events WHERE doc_id=? ORDER BY id", (doc_id,))]
+
+    # ------------------------------------------------------------------ e-mails
+
+    def seen_email(self, key: str) -> bool:
+        with self._conn() as c:
+            return c.execute("SELECT 1 FROM emails WHERE key=?", (key,)).fetchone() is not None
+
+    def remember_email(self, key: str, eml_path: str, mailbox: Optional[str], documents: int) -> None:
+        with self._conn() as c:
+            c.execute("INSERT OR IGNORE INTO emails (key, at, eml_path, mailbox, documents) VALUES (?,?,?,?,?)",
+                      (key, now(), eml_path, mailbox, documents))
