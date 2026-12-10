@@ -253,6 +253,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--only", help="comma-separated recap numbers, e.g. 3,7,104")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--settings", type=Path, default=Path.home() / "receipts/data/settings.json")
+    ap.add_argument("--pack", type=Path, help="also build the monthly pack into this folder")
     ap.add_argument("--cached-only", action="store_true", help="use cached readings only, no API calls")
     args = ap.parse_args(argv)
 
@@ -289,6 +290,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     fix_swapped_pairs(results)
     out = write_report(results, args.data / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S"))
     print(out.read_text().split("## Differences")[0])
+    if args.pack:
+        from .pack import PackItem, build_pack
+
+        by_id = {i.doc_id: i for i in incoming}
+        items = [PackItem(o.doc_id, by_id[o.doc_id].path, o.decision, o.extraction, by_id[o.doc_id].received_date)
+                 for o in outcomes.values() if o.decision]
+        print(f"pack: {build_pack(items, args.period, args.pack, overwrite=True)}")
     print(f"full report: {out}")
     return 0
 
