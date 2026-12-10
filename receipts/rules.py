@@ -97,6 +97,8 @@ class Vehicle:
     kind: str  # "utility" | "tourism"
     fuel_vat_share: float
     owner: str = "company"  # "company" | "personal" (Antoine's own car, used when the company cars are not enough)
+    fiscal_hp: int | None = None  # carte grise P.6 (CV), for the mileage-allowance scale
+    registered_to: str = ""  # carte grise C.1 holder, as Antoine gave it
 
 
 def load_settings(path) -> "Settings":
