@@ -105,3 +105,11 @@ def test_supplier_created_in_sandbox():
     assert c.supplier_id("New supplier", None) == 7
     assert c.supplier_id("NEW SUPPLIER SARL", None) == 7  # found in the cache, not created twice
     assert calls.count(("POST", "/api/external/v2/suppliers")) == 1
+
+
+def test_real_company_read_only_never_writes():
+    calls = []
+    c = Client("t", REAL_COMPANY_ID, transport=fake(REAL_COMPANY_ID, calls), read_only=True)
+    with pytest.raises(WrongCompany):
+        c.supplier_id("New supplier", None)
+    assert not [x for x in calls if x[0] != "GET"]

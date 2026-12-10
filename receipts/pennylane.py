@@ -195,9 +195,10 @@ def to_pdf(path: Path, workdir: Path) -> Path:
 
 class Client:
     def __init__(self, token: str, company_id: int, allow_real_company: bool = False, base_url: str = BASE_URL,
-                 transport: Optional[httpx.BaseTransport] = None):
-        if company_id == REAL_COMPANY_ID and not allow_real_company:
+                 transport: Optional[httpx.BaseTransport] = None, read_only: bool = False):
+        if company_id == REAL_COMPANY_ID and not (allow_real_company or read_only):
             raise WrongCompany("writing to the real company is not switched on (tests use the sandbox)")
+        self.read_only = read_only
         self.company_id = company_id
         self.http = httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {token}"}, timeout=60,
                                  transport=transport)
@@ -241,6 +242,8 @@ class Client:
         return info
 
     def _write(self, method: str, path: str, what: str, **kw) -> Any:
+        if self.read_only:
+            raise WrongCompany(f"read-only client: {what} refused")
         if not self._checked:
             self.check_company()
         return self._call(method, path, what, **kw)
@@ -262,6 +265,32 @@ class Client:
         import json
 
         return {"filter": json.dumps([{"field": f, "operator": o, "value": v} for f, o, v in conds])}
+
+    @classmethod
+    def real_read_only_from_env(cls) -> "Client":
+        """The real company, read only (bank lines and customer invoices for the VAT report)."""
+        token = os.environ.get("PENNYLANE_READ_TOKEN")
+        if not token:
+            raise SystemExit("PENNYLANE_READ_TOKEN is not set")
+        return cls(token, REAL_COMPANY_ID, read_only=True)
+
+    # ---- VAT report inputs (reads)
+
+    def transactions(self, start: str, end: str) -> list:
+        return self._all("/transactions", self._filter(("date", "gteq", start), ("date", "lteq", end)))
+
+    def customer_invoices(self, start: str, end: str) -> list:
+        """Shaped like the VAT report expects: label, invoice_number, date, amount, amount_before_tax, tax, status."""
+        out = []
+        for d in self._all("/customer_invoices", self._filter(("date", "gteq", start), ("date", "lteq", end))):
+            amount = float(d.get("amount") or d.get("currency_amount") or 0)
+            tax = float(d.get("tax") or d.get("currency_tax") or 0)
+            before = d.get("amount_before_tax") or d.get("currency_amount_before_tax")
+            out.append({"label": d.get("label") or "", "invoice_number": d.get("invoice_number") or "",
+                        "date": d.get("date"), "amount": amount, "tax": tax,
+                        "amount_before_tax": float(before) if before is not None else amount - tax,
+                        "accountants_status": d.get("accounting_status") or d.get("status")})
+        return out
 
     # ---- suppliers
 
