@@ -247,3 +247,19 @@ def test_usual_vehicle_of_the_sender():  # crew 2 usually takes the tourism car
     assert decide(ex(**fuel), ctx(captured_by="Bob Crew"), s).vat_recoverable == 8.0
     assert decide(ex(**fuel), ctx(captured_by="Bob Crew", vehicle_plate="AA111AA"), s).vat_recoverable == 10.0  # answer wins
     assert decide(ex(**fuel), ctx(), s).vat_recoverable == 10.0
+
+
+def test_reader_doubts_alone_do_not_send_to_review():
+    d = decide(ex(reading_doubts=["photographed upside down"]), ctx())
+    assert Flag.reading_doubt not in d.flags and any("upside down" in n for n in d.notes)
+
+
+def test_totals_that_do_not_add_up_go_to_review():
+    from receipts.rules import consistency_problems
+
+    bad = ex(total_incl_vat=120.0, total_excl_vat=100.0, vat_total=10.0)
+    assert consistency_problems(bad)
+    assert decide(bad, ctx()).needs_review
+    hotel = ex(total_incl_vat=112.0, total_excl_vat=100.0, vat_total=10.0, vat_country="IT", supplier_country="IT",
+               items=[Item(description="Nuit", amount_incl_vat=110.0, kind=ItemKind.accommodation)])
+    assert not consistency_problems(hotel)  # tourist tax outside VAT

@@ -154,6 +154,32 @@ def vehicle_for_fuel(ex: Extraction, ctx: "DocContext", settings: "Settings") ->
     return None
 
 
+def consistency_problems(ex: Extraction) -> list[str]:
+    """Arithmetic checks on what was read: totals, VAT lines, rates."""
+    out: list[str] = []
+    if ex.total_incl_vat is None:
+        out.append("montant TTC non lu")
+    if not (ex.issue_date or ex.payment_date):
+        out.append("date non lue")
+    t, h, v = ex.total_incl_vat, ex.total_excl_vat, ex.vat_total
+    if t is not None and h is not None and v is not None and abs(h + v - t) > 0.02:
+        lodging = any(i.kind == ItemKind.accommodation for i in ex.items)
+        # Hotels add the tourist tax outside VAT: TTC above HT + TVA is normal there.
+        if not (lodging and h + v < t):
+            out.append(f"HT {h:.2f} + TVA {v:.2f} ≠ TTC {t:.2f}")
+    amounts = [line.vat_amount for line in ex.vat_lines if line.vat_amount is not None]
+    if v is not None and amounts and abs(sum(amounts) - v) > 0.02:
+        out.append(f"lignes de TVA {sum(amounts):.2f} ≠ TVA totale {v:.2f}")
+    for line in ex.vat_lines:
+        if line.rate_percent and line.base_excl_vat is not None and line.vat_amount is not None:
+            expected = line.base_excl_vat * line.rate_percent / 100
+            if abs(expected - line.vat_amount) > max(0.03, abs(expected) * 0.01):
+                out.append(f"TVA {line.rate_percent:g} % sur {line.base_excl_vat:.2f} = {expected:.2f}, lu {line.vat_amount:.2f}")
+    if v and t is not None and abs(v) > abs(t):
+        out.append("TVA supérieure au TTC")
+    return out
+
+
 def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> Decision:
     flags: list[Flag] = []
     notes: list[str] = list(ctx.notes)
@@ -172,9 +198,13 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     vat_country = (ex.vat_country or (ex.supplier_country if vat_charged else None) or "").upper() or None
     supplier_country = (ex.supplier_country or "").upper() or None
 
-    if ex.reading_doubts:
+    # The reader's own doubts are kept as notes; only numbers that do not add up send the
+    # document to review (most doubts were trivia: "photographed upside down", ...).
+    notes += [f"Lecture : {d}" for d in ex.reading_doubts]
+    problems = consistency_problems(ex) if ex.is_expense_evidence else []
+    if problems:
         flags.append(Flag.reading_doubt)
-        notes += [f"Lecture : {d}" for d in ex.reading_doubts]
+        notes += [f"Contrôle : {p}" for p in problems]
 
     def result(folder: Folder, status: Status, vat_recoverable: float = 0.0) -> Decision:
         return Decision(
