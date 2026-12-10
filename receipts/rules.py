@@ -316,8 +316,9 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
                 car = next((v for v in settings.vehicles if re.sub(r"[^0-9A-Z]", "", v.plate.upper()) == key), None)
                 if car and car.owner == "personal":
                     flags.append(Flag.personal_vehicle)
-                    notes.append(f"{car.name} : voiture personnelle. Carburant pris en charge par la société "
-                                 "(TVA récupérable comme voiture de tourisme) OU indemnités kilométriques, jamais les deux")
+                    notes.append(f"{car.name} : voiture personnelle. Pas une dépense de la société : remboursée en "
+                                 "indemnités kilométriques (km × barème fiscal selon la puissance), sans TVA. "
+                                 "Le ticket sert de trace du trajet.")
     elif vat_charged and currency != "EUR" and vat_country == home and supplier_country != home:
         # e.g. a US seller charging French VAT in USD (Runway): recoverable, amount from the bank.
         flags.append(Flag.oss_french_vat)
@@ -344,9 +345,13 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     status = Status.ok
     if {Flag.personal_items, Flag.shop_items_on_fuel, Flag.card_slip_only, Flag.not_an_invoice} & set(flags):
         status = Status.note
-    if {Flag.oss_french_vat, Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller,
-            Flag.personal_vehicle} & set(flags):
+    if {Flag.oss_french_vat, Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller} & set(flags):
         status = Status.to_check
+
+    # Fuel for Antoine's own car (Antoine, 10 Dec 2026): paid with his personal card and refunded as a
+    # mileage allowance, so the ticket is never booked as a company expense and no VAT is recovered.
+    if Flag.personal_vehicle in flags:
+        return result(Folder.duplicate_or_non_receipt, Status.note, 0.0)
 
     # 4. Other month: filed in its real month (SPEC §5 "wrong month").
     if _month(real_date) and _month(real_date) != ctx.period:

@@ -265,12 +265,13 @@ def test_totals_that_do_not_add_up_go_to_review():
     assert not consistency_problems(hotel)  # tourist tax outside VAT
 
 
-def test_fuel_for_personal_car_goes_to_review():
+def test_fuel_for_personal_car_is_a_mileage_allowance():
     from receipts.rules import Vehicle
 
     st = Settings(vehicles=[Vehicle("Perso", "ZZ999ZZ", "tourism", 0.8, owner="personal")],
                   vehicle_fuel_shares={"ZZ999ZZ": 0.8})
     d = decide(ex(items=[Item(description="Gazole", amount_incl_vat=120.0, kind=ItemKind.fuel)]),
                ctx(vehicle_plate="ZZ999ZZ"), st)
-    assert d.folder == Folder.fuel and d.vat_recoverable == 16.0
-    assert Flag.personal_vehicle in d.flags and d.status == Status.to_check
+    # Antoine's own car: refunded as mileage allowance, never a company expense, no VAT.
+    assert d.folder == Folder.duplicate_or_non_receipt and d.vat_recoverable == 0.0
+    assert Flag.personal_vehicle in d.flags and not d.needs_review
