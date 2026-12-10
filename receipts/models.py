@@ -176,6 +176,7 @@ class Flag(str, Enum):
     same_label_twice = "SAME_LABEL_TWICE"  # same supplier bills the same label twice in the month
     unknown_traveller = "UNKNOWN_TRAVELLER"  # a traveller who is not known staff/crew
     personal_traveller = "PERSONAL_TRAVELLER"  # a known person whose costs are not (or no longer) business
+    personal_vehicle = "PERSONAL_VEHICLE"  # fuel for a privately owned car used for the business
 
 
 class Decision(BaseModel):

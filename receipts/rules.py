@@ -96,6 +96,7 @@ class Vehicle:
     plate: str
     kind: str  # "utility" | "tourism"
     fuel_vat_share: float
+    owner: str = "company"  # "company" | "personal" (Antoine's own car, used when the company cars are not enough)
 
 
 def load_settings(path) -> "Settings":
@@ -309,7 +310,14 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
             recoverable = vat_charged * share
             if is_fuel:
                 fuel_share = fuel_amount / base if base and fuel_amount else 1.0
-                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(vehicle_for_fuel(ex, ctx, settings))
+                plate = vehicle_for_fuel(ex, ctx, settings)
+                recoverable = vat_charged * min(share, fuel_share) * settings.fuel_share(plate)
+                key = re.sub(r"[^0-9A-Z]", "", (plate or "").upper())
+                car = next((v for v in settings.vehicles if re.sub(r"[^0-9A-Z]", "", v.plate.upper()) == key), None)
+                if car and car.owner == "personal":
+                    flags.append(Flag.personal_vehicle)
+                    notes.append(f"{car.name} : voiture personnelle. Carburant pris en charge par la société "
+                                 "(TVA récupérable comme voiture de tourisme) OU indemnités kilométriques, jamais les deux")
     elif vat_charged and currency != "EUR" and vat_country == home and supplier_country != home:
         # e.g. a US seller charging French VAT in USD (Runway): recoverable, amount from the bank.
         flags.append(Flag.oss_french_vat)
@@ -336,7 +344,8 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     status = Status.ok
     if {Flag.personal_items, Flag.shop_items_on_fuel, Flag.card_slip_only, Flag.not_an_invoice} & set(flags):
         status = Status.note
-    if {Flag.oss_french_vat, Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller} & set(flags):
+    if {Flag.oss_french_vat, Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller,
+            Flag.personal_vehicle} & set(flags):
         status = Status.to_check
 
     # 4. Other month: filed in its real month (SPEC §5 "wrong month").

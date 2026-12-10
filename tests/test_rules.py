@@ -263,3 +263,14 @@ def test_totals_that_do_not_add_up_go_to_review():
     hotel = ex(total_incl_vat=112.0, total_excl_vat=100.0, vat_total=10.0, vat_country="IT", supplier_country="IT",
                items=[Item(description="Nuit", amount_incl_vat=110.0, kind=ItemKind.accommodation)])
     assert not consistency_problems(hotel)  # tourist tax outside VAT
+
+
+def test_fuel_for_personal_car_goes_to_review():
+    from receipts.rules import Vehicle
+
+    st = Settings(vehicles=[Vehicle("Perso", "ZZ999ZZ", "tourism", 0.8, owner="personal")],
+                  vehicle_fuel_shares={"ZZ999ZZ": 0.8})
+    d = decide(ex(items=[Item(description="Gazole", amount_incl_vat=120.0, kind=ItemKind.fuel)]),
+               ctx(vehicle_plate="ZZ999ZZ"), st)
+    assert d.folder == Folder.fuel and d.vat_recoverable == 16.0
+    assert Flag.personal_vehicle in d.flags and d.status == Status.to_check
