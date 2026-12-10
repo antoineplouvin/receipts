@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block main %}
+<h1>{% if state %}{{ STATE_FR.get(state) or state }}{% else %}Tous les documents{% endif %}</h1>
+<div class="chips">
+  <a class="chip {% if not state %}on{% endif %}" href="/">Tous</a>
+  {% for s, n in counts.items() if n %}
+  <a class="chip {% if state == s.value %}on{% endif %}" href="/?state={{ s.value }}">{{ STATE_FR[s] }} · {{ n }}</a>
+  {% endfor %}
+</div>
+<form method="get" style="max-width:420px; margin-bottom:12px">
+  {% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="Fournisseur, personne, objet…">
+</form>
+{% if not docs %}<p class="mute">Aucun document.</p>{% else %}
+<div class="scroll"><table>
+<thead><tr><th>Reçu le</th><th>Fournisseur</th><th class="hide-sm">Ce que c'est</th><th>Montant</th><th>Dossier</th><th>État</th><th class="hide-sm">De</th></tr></thead>
+<tbody>
+{% for d in docs %}
+{% set ex = d.extraction %}{% set dec = d.decision %}
+<tr onclick="location.href='/doc/{{ d.id }}'" style="cursor:pointer">
+  <td class="num">{{ d.received_date }}</td>
+  <td><a href="/doc/{{ d.id }}">{{ (dec.supplier if dec else None) or (ex.supplier_name if ex else None) or '…' }}</a></td>
+  <td class="hide-sm mute">{{ ex.summary_fr if ex else (d.subject or '') }}</td>
+  <td class="num">{% if ex and ex.total_incl_vat is not none %}{{ '%.2f'|format(ex.total_incl_vat) }} {{ ex.currency or '' }}{% endif %}</td>
+  <td>{{ dec.folder.value if dec else '' }}</td>
+  <td><span class="tag s-{{ d.state.value }}">{{ STATE_FR[d.state] }}</span></td>
+  <td class="hide-sm mute">{{ d.captured_by or d.sender or '' }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

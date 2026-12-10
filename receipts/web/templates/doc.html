@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ (d.decision.supplier if d.decision else None) or 'Document' }}{% endblock %}
+{% block main %}
+{% set ex = d.extraction %}{% set dec = d.decision %}
+<style>
+.grid { display:grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); gap:16px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.viewer { background:var(--card); border:1px solid var(--line); border-radius:12px; min-height:70vh; overflow:hidden; }
+.viewer iframe, .viewer img { width:100%; height:78vh; border:0; object-fit:contain; display:block; background:#fff; }
+dl { display:grid; grid-template-columns: 9em 1fr; gap:4px 10px; margin:0; }
+dt { color:var(--mute); }
+dd { margin:0; }
+.form { display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:12px; }
+.form label { font-size:12px; color:var(--mute); display:block; }
+.full { grid-column: 1 / -1; }
+.notes li { margin:3px 0; }
+.actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.pages { display:flex; gap:6px; margin:8px; }
+</style>
+<p class="mute" style="margin:0 0 8px"><a href="/?state=needs_review">← À vérifier</a></p>
+<h1>{{ (dec.supplier if dec else None) or (ex.supplier_name if ex else None) or 'Document' }}
+  <span class="tag s-{{ d.state.value }}">{{ STATE_FR[d.state] }}</span></h1>
+<div class="grid">
+  <div class="viewer">
+    {% if pages > 1 %}<div class="pages">{% for i in range(pages) %}<a class="chip" href="/file/{{ d.id }}/{{ i }}" target="view">Page {{ i + 1 }}</a>{% endfor %}</div>{% endif %}
+    {% set suffix = d.file_path.rsplit('.', 1)[-1] %}
+    {% if suffix in ['jpg', 'jpeg', 'png', 'webp'] %}
+      <img src="/file/{{ d.id }}/0" alt="Document">
+    {% else %}
+      <iframe name="view" src="/file/{{ d.id }}/0" title="Document"></iframe>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <dl>
+        <dt>Reçu</dt><dd>{{ d.received_date }} · {{ d.source }}{% if d.mailbox %} ({{ d.mailbox }}@){% endif %}</dd>
+        <dt>De</dt><dd>{{ d.captured_by or d.sender or '—' }}</dd>
+        {% if d.subject %}<dt>Objet / mot</dt><dd>{{ d.subject }}</dd>{% endif %}
+        {% if d.payment_choice %}<dt>Paiement</dt><dd>{{ PAYMENT_FR.get(d.payment_choice, d.payment_choice) }}</dd>{% endif %}
+        {% if ex %}
+        <dt>Lu</dt><dd>{{ ex.summary_fr }}</dd>
+        <dt>Type</dt><dd>{{ ex.doc_type.value }}{% if ex.supplier_country %} · {{ ex.supplier_country }}{% endif %}</dd>
+        <dt>N°</dt><dd>{{ ex.document_number or ex.booking_reference or '—' }}</dd>
+        <dt>Dates</dt><dd>{{ ex.issue_date or '—' }}{% if ex.payment_date %} · payé {{ ex.payment_date }}{% endif %}{% if ex.service_start %} · pour {{ ex.service_start }}{% if ex.service_end %} → {{ ex.service_end }}{% endif %}{% endif %}</dd>
+        <dt>Montant</dt><dd>{% if ex.total_incl_vat is none %}—{% else %}{{ '%.2f'|format(ex.total_incl_vat) }} {{ ex.currency or '' }}{% endif %}{% if ex.vat_total %} · TVA {{ ex.vat_total }}{% if ex.vat_country %} ({{ ex.vat_country }}){% endif %}{% endif %}</dd>
+        {% if ex.traveller_names %}<dt>Voyageurs</dt><dd>{{ ex.traveller_names|join(', ') }}</dd>{% endif %}
+        {% endif %}
+        {% if d.error %}<dt>Erreur</dt><dd style="color:var(--bad)">{{ d.error }}</dd>{% endif %}
+      </dl>
+      {% if dec %}
+      <p style="margin:12px 0 4px">{% for f in dec.flags %}<span class="tag">{{ f.value }}</span>{% endfor %}</p>
+      {% if dec.notes %}<ul class="notes">{% for n in dec.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+      {% endif %}
+    </div>
+
+    {% if d.state.value not in ['sent'] %}
+    <form class="card" method="post" style="margin-top:12px">
+      <strong>Décision</strong>
+      <div class="form">
+        <div class="full"><label>Dossier</label>
+          <select name="folder">{% for f in FOLDERS %}<option value="{{ f.value }}" {% if dec and dec.folder == f %}selected{% endif %}>{{ f.value }}</option>{% endfor %}</select></div>
+        <div><label>Date retenue</label><input name="real_date" value="{{ dec.real_date if dec and dec.real_date else '' }}" placeholder="AAAA-MM-JJ"></div>
+        <div><label>Fournisseur</label><input name="supplier" value="{{ dec.supplier if dec and dec.supplier else '' }}"></div>
+        <div><label>Montant TTC (EUR)</label><input name="total_incl_vat" inputmode="decimal" value="{{ dec.total_incl_vat if dec and dec.total_incl_vat is not none else '' }}"></div>
+        <div><label>TVA récupérable</label><input name="vat_recoverable" inputmode="decimal" value="{{ dec.vat_recoverable if dec else '' }}"></div>
+        {% if is_fuel and vehicles %}
+        <div class="full"><label>Quelle voiture ?</label>
+          <select name="vehicle">{% for v in vehicles %}<option value="{{ v.plate }}" {% if d.vehicle_plate == v.plate %}selected{% endif %}>{{ v.name }} ({{ v.plate }}, TVA {{ (v.fuel_vat_share * 100)|round|int }} %)</option>{% endfor %}</select></div>
+        {% endif %}
+        <div class="full"><label>Commentaire</label><input name="comment" value=""></div>
+      </div>
+      <div class="actions">
+        <button class="primary" name="action" value="validate">Valider</button>
+        <button name="action" value="set_aside">Mettre de côté</button>
+        <button name="action" value="reread">Relire</button>
+      </div>
+    </form>
+    {% elif d.pennylane %}
+    <div class="card" style="margin-top:12px">Dans Pennylane : facture {{ d.pennylane.supplier_invoice_id }} (société {{ d.pennylane.company_id }})</div>
+    {% endif %}
+
+    <details class="card" style="margin-top:12px"><summary>Historique</summary>
+      <ul class="notes">{% for h in history %}<li><span class="mute">{{ h.at[:16].replace('T', ' ') }}</span> {{ h.kind }}{% if h.who %} · {{ h.who }}{% endif %}</li>{% endfor %}</ul>
+    </details>
+  </div>
+</div>
+{% endblock %}

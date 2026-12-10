@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Liens de capture{% endblock %}
+{% block main %}
+<h1>Liens de capture</h1>
+<p class="mute" style="max-width:640px">Un lien personnel par personne, sans compte ni application : il ouvre la page photo sur le téléphone et
+s'arrête le lendemain de la date choisie. À partir de 2027, CPN Travels créera ces liens pour chaque équipe.</p>
+<form class="card" method="get" style="max-width:640px; display:grid; gap:10px">
+  <label>Personne
+    <input name="name" list="people" value="{{ name }}" required>
+    <datalist id="people">{% for p in people %}<option value="{{ p.name }}">{% endfor %}</datalist>
+  </label>
+  <label>Valable jusqu'au <input type="date" name="until" value="{{ until }}" required></label>
+  <button class="primary" style="justify-self:start">Créer le lien</button>
+</form>
+{% if url %}
+<div class="card" style="max-width:640px; margin-top:12px">
+  <p style="margin:0 0 8px">Lien pour <strong>{{ name }}</strong>, valable jusqu'au {{ until }} :</p>
+  <input id="u" value="{{ url }}" readonly onclick="this.select()">
+  <p><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('u').value).then(() => this.textContent = 'Copié ✓')">Copier</button>
+     <a class="chip" href="{{ url }}" target="_blank" rel="noopener">Ouvrir</a></p>
+</div>
+{% endif %}
+{% endblock %}

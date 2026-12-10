@@ -16,3 +16,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.egg-info/
+!receipts/web/static/*.png
+!receipts/web/static/*.ico
+build/

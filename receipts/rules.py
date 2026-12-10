@@ -128,6 +128,10 @@ class DocContext:
     notes: list[str] = field(default_factory=list)
 
 
+def _fr_date(d: Optional[str]) -> str:
+    return f"{d[8:10]}/{d[5:7]}/{d[:4]}" if d and re.match(r"^\d{4}-\d{2}-\d{2}", d) else (d or "")
+
+
 def _month(date: Optional[str]) -> Optional[str]:
     return date[:7] if date and re.match(r"^\d{4}-\d{2}", date) else None
 
@@ -186,6 +190,14 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     home = settings.home_country
 
     real_date = ex.issue_date or ex.payment_date
+    # Trains and hotels (Antoine, 10 Dec 2026): filed on the day they were paid (easy to find
+    # back with the bank), with a note giving the travel / stay dates when they fall in another month.
+    travel = any(i.kind in (ItemKind.passenger_transport, ItemKind.accommodation) for i in ex.items)
+    if travel and ex.payment_date:
+        real_date = ex.payment_date
+    if travel and ex.service_start and _month(ex.service_start) != _month(real_date):
+        end = f" au {_fr_date(ex.service_end)}" if ex.service_end and ex.service_end != ex.service_start else ""
+        notes.append(f"Réservation pour le {_fr_date(ex.service_start)}{end}")
     currency = (ex.currency or "EUR").upper()
     total = ex.total_incl_vat
     if currency != "EUR":

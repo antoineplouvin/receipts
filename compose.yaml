@@ -1,0 +1,21 @@
+# Office NAS. Public access ONLY through the Cloudflare tunnel (cloudflared on the NAS → http://127.0.0.1:8090).
+# Never publish the port on the LAN/WAN; never expose the office IP.
+# Secrets live only in ./.env on the NAS (typed by Antoine through hosting's hidden prompt).
+services:
+  web:
+    build: .
+    image: cpn-receipts:${RECEIPTS_TAG:-latest}
+    env_file: .env
+    volumes: [ "./data:/data" ]
+    ports: [ "127.0.0.1:8090:8080" ]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 60s
+  worker:
+    image: cpn-receipts:${RECEIPTS_TAG:-latest}
+    env_file: .env
+    volumes: [ "./data:/data" ]
+    command: ["python", "-m", "receipts.worker"]
+    restart: unless-stopped
+    depends_on: [ web ]

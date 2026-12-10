@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Reçus · CyclingPro.net</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="manifest" href="/manifest/{{ token }}.webmanifest">
+<meta name="theme-color" content="#111111">
+<style>
+:root { --bg:#f6f7f7; --card:#fff; --ink:#1b1b1b; --mute:#5f6b6a; --line:#dfe3e2; --accent:#8ACBC1; --accent-ink:#0d3b35; --ok:#1f8a4c; --warn:#b26a00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111; --card:#1b1d1d; --ink:#f2f4f4; --mute:#a3adac; --line:#2e3332; --accent:#3FE0C0; --accent-ink:#06221d; --ok:#5fd393; --warn:#f0b04a; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding:16px 16px calc(24px + env(safe-area-inset-bottom)); }
+main { max-width:520px; margin:0 auto; }
+header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+header img { height:26px; }
+.logo-dark { display:none; }
+@media (prefers-color-scheme: dark) { .logo-dark { display:block; } .logo-white { display:none; } }
+h1 { font-size:22px; margin:0 0 4px; }
+p.sub { margin:0 0 18px; color:var(--mute); font-size:15px; }
+.big { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; min-height:150px; border:0; border-radius:18px; background:var(--accent); color:var(--accent-ink); font-size:24px; font-weight:700; cursor:pointer; }
+.big svg { width:52px; height:52px; }
+.row { display:flex; gap:10px; flex-wrap:wrap; }
+.thumbs { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0; }
+.thumbs div { position:relative; }
+.thumbs img { width:84px; height:110px; object-fit:cover; border-radius:10px; border:1px solid var(--line); background:var(--card); }
+.thumbs div button { position:absolute; top:-8px; right:-8px; width:28px; height:28px; border-radius:50%; border:0; background:var(--ink); color:var(--bg); font-size:16px; }
+.add { width:84px; height:110px; border:2px dashed var(--line); border-radius:10px; background:transparent; color:var(--mute); font-size:13px; }
+.q { font-weight:600; margin:18px 0 10px; }
+.choices { display:grid; gap:10px; }
+.choice { padding:16px; border-radius:14px; border:2px solid var(--line); background:var(--card); color:var(--ink); font-size:18px; font-weight:600; text-align:left; }
+.choice small { display:block; font-weight:400; color:var(--mute); font-size:14px; }
+.choice.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+label.fuel { display:flex; align-items:center; gap:10px; margin:16px 0 0; font-weight:600; }
+label.fuel input { width:24px; height:24px; }
+.cars { margin-top:10px; }
+.send { margin-top:22px; width:100%; padding:18px; border-radius:14px; border:0; background:var(--ink); color:var(--bg); font-size:19px; font-weight:700; }
+.send:disabled { opacity:.35; }
+.status { margin-top:16px; padding:12px 14px; border-radius:12px; background:var(--card); border:1px solid var(--line); font-size:15px; }
+.status.ok { border-color:var(--ok); }
+.status.wait { border-color:var(--warn); }
+textarea { width:100%; margin-top:6px; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; font-size:15px; }
+details { margin-top:14px; color:var(--mute); font-size:15px; }
+ul.recent { list-style:none; padding:0; margin:8px 0 0; }
+ul.recent li { padding:8px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:8px; }
+.hidden { display:none !important; }
+footer { margin-top:28px; color:var(--mute); font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img class="logo-white" src="/static/CyclingPro-logo-white.svg" alt="CyclingPro.net">
+  <img class="logo-dark" src="/static/CyclingPro-logo-dark.svg" alt="CyclingPro.net">
+</header>
+
+<h1 data-t="hello">Bonjour {{ name }}</h1>
+<p class="sub" data-t="intro">Prenez en photo chaque reçu ou facture.</p>
+
+<section id="step1">
+  <input id="cam" type="file" accept="image/*,application/pdf" capture="environment" class="hidden">
+  <input id="pick" type="file" accept="image/*,application/pdf" multiple class="hidden">
+  <button class="big" id="photo" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <span data-t="photo">Photo</span>
+  </button>
+  <div class="row" style="margin-top:10px; justify-content:center">
+    <a href="#" id="fromfiles" style="color:var(--mute); font-size:15px" data-t="files">ou choisir un fichier</a>
+  </div>
+</section>
+
+<section id="step2" class="hidden">
+  <div class="thumbs" id="thumbs"></div>
+  <p class="sub" data-t="longticket">Ticket long ? Ajoutez une autre photo.</p>
+
+  <div class="q" data-t="how">Payé comment ?</div>
+  <div class="choices" id="pay">
+    <button type="button" class="choice" data-v="company_card"><span data-t="card">Carte société</span><small data-t="card_s">Carte CyclingPro.net</small></button>
+    <button type="button" class="choice" data-v="own_money"><span data-t="own">Mon argent</span><small data-t="own_s">À me rembourser (note de frais)</small></button>
+    <button type="button" class="choice" data-v="not_paid"><span data-t="notpaid">Pas encore payé</span><small data-t="notpaid_s">Facture à payer</small></button>
+  </div>
+
+  {% if vehicles %}
+  <label class="fuel"><input type="checkbox" id="fuel"> <span data-t="fuel">C'est du carburant</span></label>
+  <div class="cars hidden" id="cars">
+    <div class="q" data-t="whichcar">Quelle voiture ?</div>
+    <div class="choices">
+      {% for v in vehicles %}
+      <button type="button" class="choice car{% if v.plate == usual %} on{% endif %}" data-v="{{ v.plate }}">{{ v.name }} <small>{{ v.plate }}</small></button>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <details><summary data-t="addnote">Ajouter un mot (facultatif)</summary><textarea id="note" rows="2" maxlength="300"></textarea></details>
+
+  <button class="send" id="send" type="button" disabled data-t="send">Envoyer</button>
+  <button class="send" id="cancel" type="button" style="background:transparent;color:var(--mute);margin-top:6px" data-t="cancel">Annuler</button>
+</section>
+
+<div id="status" class="status hidden"></div>
+
+<details id="mine"><summary data-t="mine">Mes reçus envoyés</summary><ul class="recent" id="recent"></ul></details>
+
+<footer><span data-t="valid">Lien personnel valable jusqu'au</span> {{ until[8:10] }}/{{ until[5:7] }}/{{ until[:4] }} · CyclingPro.net</footer>
+</main>
+
+<script>
+const TOKEN = {{ token|tojson }}, TX = {{ tx|tojson }}, NAME = {{ name|tojson }};
+const T = {
+  en: {hello:"Hello {n}", intro:"Take a photo of every receipt or invoice.", photo:"Photo", files:"or choose a file", longticket:"Long ticket? Add another photo.", how:"How was it paid?", card:"Company card", card_s:"CyclingPro.net card", own:"My own money", own_s:"To be refunded (expense claim)", notpaid:"Not paid yet", notpaid_s:"Invoice to pay", fuel:"It's fuel", whichcar:"Which car?", addnote:"Add a note (optional)", send:"Send", cancel:"Cancel", mine:"My receipts sent", valid:"Personal link valid until", sent:"Sent ✓ Thank you!", queued:"Saved on the phone: it will be sent when the network is back.", sending:"Sending…", failed:"Not sent yet, will retry.", add:"+ page"},
+  es: {hello:"Hola {n}", intro:"Haz una foto de cada recibo o factura.", photo:"Foto", files:"o elige un archivo", longticket:"¿Ticket largo? Añade otra foto.", how:"¿Cómo se pagó?", card:"Tarjeta de empresa", card_s:"Tarjeta CyclingPro.net", own:"Mi dinero", own_s:"A reembolsar (nota de gastos)", notpaid:"Aún no pagado", notpaid_s:"Factura por pagar", fuel:"Es combustible", whichcar:"¿Qué coche?", addnote:"Añadir una nota (opcional)", send:"Enviar", cancel:"Cancelar", mine:"Mis recibos enviados", valid:"Enlace personal válido hasta el", sent:"Enviado ✓ ¡Gracias!", queued:"Guardado en el móvil: se enviará cuando vuelva la red.", sending:"Enviando…", failed:"Aún no enviado, se reintentará.", add:"+ página"},
+  it: {hello:"Ciao {n}", intro:"Fotografa ogni scontrino o fattura.", photo:"Foto", files:"o scegli un file", longticket:"Scontrino lungo? Aggiungi un'altra foto.", how:"Come è stato pagato?", card:"Carta aziendale", card_s:"Carta CyclingPro.net", own:"Soldi miei", own_s:"Da rimborsare (nota spese)", notpaid:"Non ancora pagato", notpaid_s:"Fattura da pagare", fuel:"È carburante", whichcar:"Quale auto?", addnote:"Aggiungi una nota (facoltativo)", send:"Invia", cancel:"Annulla", mine:"I miei scontrini inviati", valid:"Link personale valido fino al", sent:"Inviato ✓ Grazie!", queued:"Salvato sul telefono: sarà inviato quando torna la rete.", sending:"Invio…", failed:"Non ancora inviato, nuovo tentativo.", add:"+ pagina"},
+  fr: {sent:"Envoyé ✓ Merci !", queued:"Gardé sur le téléphone : il partira dès que le réseau revient.", sending:"Envoi…", failed:"Pas encore envoyé, nouvel essai bientôt.", add:"+ page"}
+};
+const lang = (navigator.language || "fr").slice(0, 2);
+const L = Object.assign({}, T.fr, T[lang] || (lang === "fr" ? {} : T.en));
+document.documentElement.lang = T[lang] ? lang : (lang === "fr" ? "fr" : "en");
+document.querySelectorAll("[data-t]").forEach(el => { if (L[el.dataset.t]) el.textContent = L[el.dataset.t].replace("{n}", NAME); });
+
+const $ = id => document.getElementById(id);
+let pages = [], payment = null, car = document.querySelector(".car.on")?.dataset.v || "";
+
+// Photos are reduced on the phone (max 2400 px) so they go out fast on roaming data.
+async function shrink(file) {
+  if (!file.type.startsWith("image/") || file.type === "image/heic") return file;
+  try {
+    const bmp = await createImageBitmap(file, {imageOrientation: "from-image"});
+    const scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size < 2.5e6) return file;
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+    return blob ? new File([blob], "photo.jpg", {type: "image/jpeg"}) : file;
+  } catch (e) { return file; }
+}
+
+async function addFiles(list) {
+  for (const f of list) if (pages.length < 8) pages.push(await shrink(f));
+  render();
+}
+function render() {
+  $("step1").classList.toggle("hidden", pages.length > 0);
+  $("step2").classList.toggle("hidden", pages.length === 0);
+  const box = $("thumbs"); box.innerHTML = "";
+  pages.forEach((f, i) => {
+    const d = document.createElement("div");
+    const img = document.createElement("img");
+    img.alt = "page " + (i + 1);
+    img.src = f.type.startsWith("image/") ? URL.createObjectURL(f) : "/static/favicon.svg";
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "remove");
+    x.onclick = () => { pages.splice(i, 1); render(); };
+    d.append(img, x); box.append(d);
+  });
+  if (pages.length && pages.length < 8) {
+    const a = document.createElement("button"); a.type = "button"; a.className = "add"; a.textContent = L.add;
+    a.onclick = () => $("cam").click(); box.append(a);
+  }
+  $("send").disabled = !(pages.length && payment);
+}
+$("photo").onclick = () => $("cam").click();
+$("fromfiles").onclick = e => { e.preventDefault(); $("pick").click(); };
+$("cam").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("pick").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+document.querySelectorAll("#pay .choice").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pay .choice").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); payment = b.dataset.v; render();
+});
+document.querySelectorAll(".car").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".car").forEach(x => x.classList.remove("on")); b.classList.add("on"); car = b.dataset.v;
+});
+if ($("fuel")) $("fuel").onchange = e => $("cars").classList.toggle("hidden", !e.target.checked);
+$("cancel").onclick = reset;
+function reset() {
+  pages = []; payment = null; $("note").value = "";
+  if ($("fuel")) { $("fuel").checked = false; $("cars").classList.add("hidden"); }
+  document.querySelectorAll("#pay .choice").forEach(x => x.classList.remove("on"));
+  render();
+}
+
+// ---- offline queue (IndexedDB): a receipt is never lost, even without network.
+const db = new Promise((res, rej) => {
+  const r = indexedDB.open("receipts-queue", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("q", {keyPath: "id"});
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function q(mode, fn) { const d = await db; return new Promise((res, rej) => { const t = d.transaction("q", mode); const s = t.objectStore("q"); const r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); }
+function status(text, cls) { const s = $("status"); s.textContent = text; s.className = "status " + (cls || ""); }
+
+$("send").onclick = async () => {
+  const item = {id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(), token: TOKEN, tx: TX,
+    payment, fuel: $("fuel")?.checked ? "1" : "", vehicle: $("fuel")?.checked ? car : "", note: $("note").value,
+    pages: pages.slice(), at: Date.now()};
+  try { await q("readwrite", s => s.put(item)); } catch (e) { /* private mode: send directly */ return upload(item); }
+  reset(); flush();
+};
+let flushing = false;
+async function flush() {
+  if (flushing) return; flushing = true;
+  try {
+    const items = (await q("readonly", s => s.getAll())) || [];
+    for (const it of items.filter(i => i.token === TOKEN)) {
+      status(L.sending, "wait");
+      const ok = await upload(it);
+      if (ok) await q("readwrite", s => s.delete(it.id)); else { status(L.queued, "wait"); return; }
+    }
+    if (items.length) { status(L.sent, "ok"); loadRecent(); }
+  } finally { flushing = false; }
+}
+async function upload(it) {
+  const fd = new FormData();
+  it.pages.forEach((f, i) => fd.append("files", f, f.name || ("page" + i + ".jpg")));
+  ["payment", "fuel", "vehicle", "note", "tx"].forEach(k => fd.append(k, it[k] || ""));
+  fd.append("client_id", it.id);
+  try {
+    const r = await fetch("/api/capture/" + encodeURIComponent(TOKEN), {method: "POST", body: fd});
+    return r.ok;
+  } catch (e) { return false; }
+}
+window.addEventListener("online", flush);
+setInterval(flush, 60000);
+flush();
+
+async function loadRecent() {
+  try {
+    const r = await fetch("/api/capture/" + encodeURIComponent(TOKEN) + "/recent"); if (!r.ok) return;
+    const ul = $("recent"); ul.innerHTML = "";
+    for (const d of await r.json()) {
+      const li = document.createElement("li");
+      const a = document.createElement("span"); a.textContent = (d.date || "").split("-").reverse().join("/") + " · " + (d.supplier || "…");
+      const b = document.createElement("span"); b.textContent = d.total != null ? d.total.toFixed(2).replace(".", ",") + " " + (d.currency || "") : d.payment;
+      li.append(a, b); ul.append(li);
+    }
+  } catch (e) {}
+}
+loadRecent();
+</script>
+</body>
+</html>

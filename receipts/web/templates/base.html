@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% block title %}Reçus{% endblock %} · CyclingPro.net</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<style>
+:root { --bg:#f6f7f7; --card:#fff; --ink:#1b1b1b; --mute:#5f6b6a; --line:#dfe3e2; --accent:#8ACBC1; --accent-ink:#0d3b35; --ok:#1f8a4c; --warn:#b26a00; --bad:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111; --card:#1b1d1d; --ink:#f2f4f4; --mute:#a3adac; --line:#2e3332; --accent:#3FE0C0; --accent-ink:#06221d; --ok:#5fd393; --warn:#f0b04a; --bad:#ff8a80; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+a { color:inherit; }
+nav { display:flex; align-items:center; gap:18px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--card); flex-wrap:wrap; }
+nav img { height:22px; }
+nav a { text-decoration:none; color:var(--mute); }
+nav a.on, nav a:hover { color:var(--ink); }
+nav .who { margin-left:auto; color:var(--mute); font-size:13px; }
+.logo-dark { display:none; }
+@media (prefers-color-scheme: dark) { .logo-dark { display:inline; } .logo-white { display:none; } }
+main { padding:16px; max-width:1400px; margin:0 auto; }
+h1 { font-size:20px; margin:4px 0 14px; }
+.chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.chip { padding:5px 11px; border-radius:999px; border:1px solid var(--line); background:var(--card); text-decoration:none; font-size:13px; }
+.chip.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+th { font-size:12px; color:var(--mute); font-weight:600; }
+td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+tr:hover td { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.tag { white-space:nowrap; display:inline-block; padding:1px 7px; border-radius:6px; font-size:12px; border:1px solid var(--line); color:var(--mute); margin:1px 2px 1px 0; }
+.s-needs_review { color:var(--warn); border-color:var(--warn); }
+.s-failed { color:var(--bad); border-color:var(--bad); }
+.s-sent, .s-validated, .s-ready { color:var(--ok); border-color:var(--ok); }
+input, select, textarea, button { font:inherit; color:var(--ink); }
+input, select, textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--bg); }
+button { padding:9px 14px; border-radius:9px; border:1px solid var(--line); background:var(--card); cursor:pointer; }
+button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:700; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+.mute { color:var(--mute); }
+.scroll { overflow-x:auto; }
+@media (max-width: 700px) { .hide-sm { display:none; } }
+</style>
+</head>
+<body>
+<nav>
+  <a href="/"><img class="logo-white" src="/static/CyclingPro-logo-white.svg" alt="CyclingPro.net"><img class="logo-dark" src="/static/CyclingPro-logo-dark.svg" alt="CyclingPro.net"></a>
+  <a href="/?state=needs_review" {% if state == 'needs_review' %}class="on"{% endif %}>À vérifier</a>
+  <a href="/" {% if request.url.path == '/' and not state %}class="on"{% endif %}>Tous les documents</a>
+  <a href="/links" {% if request.url.path == '/links' %}class="on"{% endif %}>Liens de capture</a>
+  <span class="who">{{ who }}</span>
+</nav>
+<main>{% block main %}{% endblock %}</main>
+</body>
+</html>
