@@ -113,3 +113,44 @@ def test_real_company_read_only_never_writes():
     with pytest.raises(WrongCompany):
         c.supplier_id("New supplier", None)
     assert not [x for x in calls if x[0] != "GET"]
+
+
+# ------------------------------------------------------------------ go-live (Antoine, 13 Dec 2026)
+
+
+def test_real_sending_opens_on_new_year_paris_time():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from receipts.pennylane import real_sending_open
+
+    paris = ZoneInfo("Europe/Paris")
+    assert not real_sending_open(datetime(2026, 12, 31, 23, 59, tzinfo=paris))
+    assert real_sending_open(datetime(2027, 1, 1, 0, 0, tzinfo=paris))
+    with pytest.raises(WrongCompany):
+        Client.real_from_env(now=datetime(2026, 12, 31, 23, 59, tzinfo=paris))
+
+
+def test_documents_received_before_go_live_are_never_sent(tmp_path):
+    from receipts.rules import Settings
+    from receipts.service import App
+    from receipts.store import State, Store
+
+    store = Store(tmp_path)
+    sent = []
+
+    class FakeClient:
+        company_id = REAL_COMPANY_ID
+
+        def import_invoice(self, plan, path, accounts):
+            sent.append(plan.payload["external_reference"])
+            return {"invoice": {"id": 1}}
+
+    for day in ("2026-12-31", "2027-01-01"):
+        f = tmp_path / f"{day}.pdf"
+        f.write_bytes(day.encode())
+        doc = store.add(f, "email", day)
+        doc.extraction, doc.decision, doc.state = ex(), dec(), State.ready
+        store.update(doc, event="test")
+    assert App(store, None, Settings()).send_ready(FakeClient(), received_from="2027-01-01") == 1
+    assert len(sent) == 1 and store.list(State.ready)[0].received_date == "2026-12-31"

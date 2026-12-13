@@ -4,9 +4,15 @@
     python -m receipts.worker --once     # one round
 
 Environment (NAS .env): RECEIPTS_DATA, RECEIPTS_SETTINGS, ANTHROPIC_API_KEY,
-IMAP_HOST, IMAP_USER, IMAP_PASSWORD (the app's mailbox where receipts@ and invoices@ are redirected),
-SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, FORWARD_FROM, FORWARD_TO (invoices@ forward),
-PENNYLANE_SEND = "off" (default) | "sandbox"  — the real company is not reachable from here before 2027.
+IMAP_HOST (ssl0.ovh.net), IMAP_SINCE (YYYY-MM-DD, older mail is never read; default 2026-12-01),
+IMAP_RECEIPTS_USER / IMAP_RECEIPTS_PASSWORD (receipts@: already paid),
+IMAP_INVOICES_USER / IMAP_INVOICES_PASSWORD (invoices@: to pay),
+[IMAP_USER / IMAP_PASSWORD: one mailbox for both addresses, mailbox told by the To address]
+SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, FORWARD_FROM, FORWARD_TO (invoices@ forward by the app:
+  not used, OVH's own rule forwards invoices@ to Antoine and Marie-Aimée),
+PENNYLANE_SEND = "off" (default) | "sandbox" | "real"
+  real: PENNYLANE_TOKEN (real company, write), opens on 1 Jan 2027 00:00 Paris and sends only documents
+  received from that day (earlier ones reached Pennylane through the old forwards).
 """
 
 from __future__ import annotations
@@ -30,16 +36,35 @@ def env(name: str, default: str = "") -> str:
     return os.environ.get(name, default)
 
 
+def mailboxes() -> list[tuple[str | None, str, str]]:
+    """(mailbox name or None, user, password) for each configured mailbox."""
+    if not env("IMAP_HOST"):
+        return []
+    out = []
+    for name in ("receipts", "invoices"):
+        user = env(f"IMAP_{name.upper()}_USER")
+        if user:
+            out.append((name, user, env(f"IMAP_{name.upper()}_PASSWORD")))
+    if env("IMAP_USER"):
+        out.append((None, env("IMAP_USER"), env("IMAP_PASSWORD")))
+    return out
+
+
 def one_round(app: App) -> None:
     store = app.store
-    if env("IMAP_HOST"):
+    for fixed, user, password in mailboxes():
         done = []
-        for uid, raw in fetch_unseen(env("IMAP_HOST"), env("IMAP_USER"), env("IMAP_PASSWORD")):
-            mailbox = mailbox_of(raw) or "receipts"
-            mail, docs = app.ingest_email(raw, mailbox)
-            log.info("e-mail to %s@: %d document(s)", mailbox, len(docs))
-            done.append(uid)
-        mark_done(env("IMAP_HOST"), env("IMAP_USER"), env("IMAP_PASSWORD"), done)
+        try:
+            for uid, raw in fetch_unseen(env("IMAP_HOST"), user, password, since=env("IMAP_SINCE", "2026-12-01")):
+                mailbox = fixed or mailbox_of(raw) or "receipts"
+                mail, docs = app.ingest_email(raw, mailbox)
+                log.info("e-mail to %s@: %d document(s)", mailbox, len(docs))
+                done.append(uid)
+                if len(done) >= 50:  # mark in batches so a long backlog is not fetched again after a crash
+                    mark_done(env("IMAP_HOST"), user, password, done)
+                    done = []
+        finally:
+            mark_done(env("IMAP_HOST"), user, password, done)
 
     if app.reader:
         app.read_pending()
@@ -67,6 +92,15 @@ def one_round(app: App) -> None:
         n = app.send_ready(Client.sandbox_from_env(), limit=20)
         if n:
             log.info("sent %d document(s) to the Pennylane sandbox", n)
+    elif env("PENNYLANE_SEND") == "real":
+        from .pennylane import GO_LIVE_DAY, Client, real_sending_open
+
+        if not real_sending_open():
+            log.info("real Pennylane sending waits for %s", GO_LIVE_DAY)
+            return
+        n = app.send_ready(Client.real_from_env(), limit=20, received_from=GO_LIVE_DAY)
+        if n:
+            log.info("sent %d document(s) to Pennylane", n)
 
 
 def main() -> int:

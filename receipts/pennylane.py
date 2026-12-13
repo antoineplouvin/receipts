@@ -193,6 +193,33 @@ def to_pdf(path: Path, workdir: Path) -> Path:
 # ---------------------------------------------------------------------------------- client
 
 
+# Antoine (13 Dec 2026): the direct mailbox forwards to Pennylane stop on 1 Jan 2027 00:00 (Paris).
+# Before that Pennylane already gets every e-mail from the forwards, so the app must never send it a
+# document received earlier: that would be a duplicate in the books.
+GO_LIVE_DAY = "2027-01-01"
+
+
+def _paris_now():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Europe/Paris"))
+
+
+def _go_live():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.fromisoformat(GO_LIVE_DAY).replace(tzinfo=ZoneInfo("Europe/Paris"))
+
+
+GO_LIVE = _go_live()
+
+
+def real_sending_open(now=None) -> bool:
+    return (now or _paris_now()) >= GO_LIVE
+
+
 class Client:
     def __init__(self, token: str, company_id: int, allow_real_company: bool = False, base_url: str = BASE_URL,
                  transport: Optional[httpx.BaseTransport] = None, read_only: bool = False):
@@ -265,6 +292,16 @@ class Client:
         import json
 
         return {"filter": json.dumps([{"field": f, "operator": o, "value": v} for f, o, v in conds])}
+
+    @classmethod
+    def real_from_env(cls, now=None) -> "Client":
+        """The real company, with writes: only on the NAS, only from GO_LIVE (Antoine, 13 Dec 2026)."""
+        if not real_sending_open(now):
+            raise WrongCompany(f"sending to the real company opens on {GO_LIVE.isoformat()} (Paris time)")
+        token = os.environ.get("PENNYLANE_TOKEN")
+        if not token:
+            raise SystemExit("PENNYLANE_TOKEN is not set")
+        return cls(token, REAL_COMPANY_ID, allow_real_company=True)
 
     @classmethod
     def real_read_only_from_env(cls) -> "Client":

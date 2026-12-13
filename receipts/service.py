@@ -114,13 +114,18 @@ class App:
 
     # ------------------------------------------------------------------ output
 
-    def send_ready(self, client, accounts: Optional[dict] = None, limit: Optional[int] = None) -> int:
+    def send_ready(self, client, accounts: Optional[dict] = None, limit: Optional[int] = None,
+                   received_from: Optional[str] = None) -> int:
+        """Send ready and validated documents. `received_from` (YYYY-MM-DD): skip documents received earlier
+        (for the real company: those already reached Pennylane through the old mailbox forwards)."""
         from .pennylane import plan_import
 
         n = 0
         for doc in self.store.list([State.ready, State.validated]):
             if limit is not None and n >= limit:
                 break
+            if received_from and (doc.received_date or "") < received_from:
+                continue
             plan = plan_import(doc.id, doc.extraction, doc.decision)
             if plan is None:
                 continue

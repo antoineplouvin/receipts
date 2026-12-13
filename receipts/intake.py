@@ -164,13 +164,34 @@ def send_mail(msg: EmailMessage, host: str, port: int, user: str, password: str)
 # ---------------------------------------------------------------------------------- IMAP
 
 
-def fetch_unseen(host: str, user: str, password: str, folder: str = "INBOX", port: int = 993) -> Iterator[tuple[bytes, bytes]]:
-    """Yield (uid, raw message) for unseen messages. The caller marks each one done with
-    `mark_done` only after it is safely stored, so nothing is lost on a crash."""
+DONE_KEYWORD = "ReceiptsApp"  # IMAP keyword the app puts on what it has stored; \Seen is left to people
+
+
+def _imap_since(day: str) -> str:
+    from datetime import date
+
+    d = date.fromisoformat(day)
+    return f"{d.day:02d}-{['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.month - 1]}-{d.year}"
+
+
+def _keywords_ok(m: imaplib.IMAP4) -> bool:
+    """True when the selected folder accepts custom keywords (PERMANENTFLAGS has \\*). Otherwise the app
+    falls back to \\Seen, so mail is still never fetched twice."""
+    _, data = m.response("PERMANENTFLAGS")
+    return any(b"\\*" in (d or b"") for d in data or [])
+
+
+def fetch_unseen(host: str, user: str, password: str, folder: str = "INBOX", port: int = 993,
+                 since: Optional[str] = None) -> Iterator[tuple[bytes, bytes]]:
+    """Yield (uid, raw message) for messages the app has not stored yet (no DONE_KEYWORD), received on or
+    after `since` (YYYY-MM-DD), so years of old mail are never read. Messages are fetched with PEEK: their
+    read/unread state is untouched. The caller marks each one with `mark_done` only after it is safely
+    stored, so nothing is lost on a crash."""
     with imaplib.IMAP4_SSL(host, port) as m:
         m.login(user, password)
         m.select(folder)
-        typ, data = m.uid("SEARCH", None, "UNSEEN")
+        crit = (["UNKEYWORD", DONE_KEYWORD] if _keywords_ok(m) else ["UNSEEN"]) + (["SINCE", _imap_since(since)] if since else [])
+        typ, data = m.uid("SEARCH", None, *crit)
         for uid in (data[0] or b"").split():
             typ, msg = m.uid("FETCH", uid, "(BODY.PEEK[])")
             if typ == "OK" and msg and isinstance(msg[0], tuple):
@@ -183,7 +204,8 @@ def mark_done(host: str, user: str, password: str, uids: list[bytes], folder: st
     with imaplib.IMAP4_SSL(host, port) as m:
         m.login(user, password)
         m.select(folder)
-        m.uid("STORE", b",".join(uids), "+FLAGS", "(\\Seen)")
+        flag = DONE_KEYWORD if _keywords_ok(m) else "\\Seen"
+        m.uid("STORE", b",".join(uids), "+FLAGS", f"({flag})")
 
 
 def mailbox_of(raw: bytes) -> Optional[str]:

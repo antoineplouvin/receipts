@@ -106,3 +106,15 @@ def test_validated_documents_are_not_redecided(tmp_path):
     app.decide_recent(days=100000)
     doc = store.get(doc.id)
     assert doc.state == State.validated and doc.decision.folder == Folder.without_vat
+
+
+def test_imap_start_date_and_two_mailboxes(monkeypatch):
+    from receipts import worker
+    from receipts.intake import _imap_since
+
+    assert _imap_since("2026-12-01") == "01-Dec-2026"
+    for k, v in {"IMAP_HOST": "h", "IMAP_RECEIPTS_USER": "r", "IMAP_RECEIPTS_PASSWORD": "x",
+                 "IMAP_INVOICES_USER": "i", "IMAP_INVOICES_PASSWORD": "y"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("IMAP_USER", raising=False)
+    assert worker.mailboxes() == [("receipts", "r", "x"), ("invoices", "i", "y")]

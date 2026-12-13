@@ -18,8 +18,11 @@ published on `127.0.0.1:8090` only) and **worker** (mailbox, reading, rules, san
 | `STAFF_EMAILS` | e-mails allowed on the review screen |
 | `TRAVELS_TOKEN` | lets CPN Travels create capture links |
 | `PENNYLANE_SANDBOX_TOKEN`, `PENNYLANE_SEND=sandbox` | test sending (off by default) |
-| `IMAP_HOST/USER/PASSWORD` | the app's mailbox (receipts@ and invoices@ redirected to it) |
-| `SMTP_HOST/PORT/USER/PASSWORD`, `FORWARD_FROM`, `FORWARD_TO` | invoices@ forward to Antoine and Linda |
+| `PENNYLANE_TOKEN`, `PENNYLANE_SEND=real` | real company (write): opens 1 Jan 2027 00:00 Paris, sends only documents received from that day |
+| `PENNYLANE_READ_TOKEN` | real company, read only (VAT report: bank lines, customer invoices) |
+| `IMAP_HOST` (`ssl0.ovh.net`), `IMAP_SINCE` (default 2026-12-01) | OVH MXPlan; older mail is never read |
+| `IMAP_RECEIPTS_USER/PASSWORD`, `IMAP_INVOICES_USER/PASSWORD` | the two mailboxes; the app marks what it stored with the IMAP keyword `ReceiptsApp` (read/unread untouched) |
+| `SMTP_…`, `FORWARD_…` | not set: OVH's own rule forwards invoices@ to Antoine and Marie-Aimée |
 
 `./data/settings.json` (vehicles, people) is copied once from cpn-ops `~/receipts/data/settings.json`.
 
