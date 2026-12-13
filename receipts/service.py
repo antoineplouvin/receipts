@@ -19,7 +19,7 @@ from typing import Optional
 from .dedupe import Doc, find_duplicates, find_same_label_twice
 from .intake import IncomingEmail, parse_email
 from .models import Extraction, Folder
-from .reader import ReadError, Reader
+from .reader import BudgetReached, ReadError, Reader
 from .rules import DocContext, Settings, decide, match_person
 from .store import Document, State, Store
 
@@ -63,6 +63,11 @@ class App:
                 doc.extraction = self.reader.read(self.store.path(doc), [self.store.root / p for p in doc.extra_pages])
                 doc.state, doc.error = State.read, None
                 self.store.update(doc, event="read")
+            except BudgetReached as e:  # stop for now; the documents stay "received" and are read later
+                import logging
+
+                logging.getLogger("receipts").warning("reading paused: %s", e)
+                break
             except (ReadError, OSError, ValueError) as e:
                 doc.state, doc.error = State.failed, str(e)[:1000]
                 self.store.update(doc, event="read_failed", detail=doc.error)

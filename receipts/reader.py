@@ -101,11 +101,64 @@ def content_blocks(path: Path) -> list[dict]:
     raise ReadError(f"unsupported file type: {suffix}")
 
 
+# USD per million tokens (input, output), Anthropic price list Nov 2026. Thinking is billed as output.
+PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50)}
+
+
+class BudgetReached(Exception):
+    """The spending cap is reached: the document stays unread and is read when the cap allows."""
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    pin, pout = PRICES.get(model, max(PRICES.values()))
+    return (input_tokens * pin + output_tokens * pout) / 1_000_000
+
+
 class Reader:
-    def __init__(self, cache_dir: Path, client: Optional[anthropic.Anthropic] = None):
+    """Reads documents with Claude. Spending is capped per day and per month (hosting / Antoine, 13 Dec 2026,
+    after the account's monthly limit was reached): READ_BUDGET_USD_DAY (default 3) and
+    READ_BUDGET_USD_MONTH (default 30). Spend is kept in <cache>/spend.json."""
+
+    def __init__(self, cache_dir: Path, client: Optional[anthropic.Anthropic] = None,
+                 day_cap: Optional[float] = None, month_cap: Optional[float] = None):
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._client = client
+        self.day_cap = day_cap if day_cap is not None else float(os.environ.get("READ_BUDGET_USD_DAY", "3"))
+        self.month_cap = month_cap if month_cap is not None else float(os.environ.get("READ_BUDGET_USD_MONTH", "30"))
+
+    # ---- spending
+    def _ledger_path(self) -> Path:
+        return self.cache_dir / "spend.json"
+
+    def spent(self) -> tuple[float, float]:
+        """(today, this month) in USD."""
+        from datetime import date
+
+        try:
+            ledger = json.loads(self._ledger_path().read_text())
+        except (OSError, ValueError):
+            ledger = {}
+        today = date.today().isoformat()
+        return ledger.get(today, 0.0), sum(v for k, v in ledger.items() if k[:7] == today[:7])
+
+    def _check_budget(self) -> None:
+        day, month = self.spent()
+        if day >= self.day_cap:
+            raise BudgetReached(f"daily reading cap reached ({day:.2f} / {self.day_cap:.2f} USD)")
+        if month >= self.month_cap:
+            raise BudgetReached(f"monthly reading cap reached ({month:.2f} / {self.month_cap:.2f} USD)")
+
+    def _record(self, usd: float) -> None:
+        from datetime import date
+
+        try:
+            ledger = json.loads(self._ledger_path().read_text())
+        except (OSError, ValueError):
+            ledger = {}
+        today = date.today().isoformat()
+        ledger[today] = round(ledger.get(today, 0.0) + usd, 4)
+        self._ledger_path().write_text(json.dumps(ledger, indent=1))
 
     @property
     def client(self) -> anthropic.Anthropic:
@@ -134,6 +187,7 @@ class Reader:
         if cache.exists():
             return Extraction.model_validate(json.loads(cache.read_text())["extraction"])
 
+        self._check_budget()
         blocks: list[dict] = []
         for p in paths:
             blocks += content_blocks(p)
@@ -151,10 +205,13 @@ class Reader:
                 output_format=wire_model(Extraction),
             )
         except anthropic.BadRequestError as e:
+            if "usage limit" in str(e.message).lower():  # account limit: not this document's fault
+                raise BudgetReached(f"Anthropic account limit: {e.message}") from e
             raise ReadError(f"API rejected the document: {e.message}") from e
         except (anthropic.RateLimitError, anthropic.APIConnectionError, anthropic.InternalServerError) as e:
             raise ReadError(f"temporary API failure, retry later: {e}") from e
 
+        self._record(cost_usd(MODEL, response.usage.input_tokens, response.usage.output_tokens))
         if response.stop_reason == "refusal":
             raise ReadError("model declined to read this document")
         if response.stop_reason == "max_tokens" or response.parsed_output is None:
@@ -167,7 +224,8 @@ class Reader:
                     "files": [p.name for p in paths],
                     "model": response.model,
                     "prompt_version": PROMPT_VERSION,
-                    "usage": {"input": response.usage.input_tokens, "output": response.usage.output_tokens},
+                    "usage": {"input": response.usage.input_tokens, "output": response.usage.output_tokens,
+                              "usd": round(cost_usd(MODEL, response.usage.input_tokens, response.usage.output_tokens), 4)},
                     "request_id": getattr(response, "_request_id", None),
                     "extraction": extraction.model_dump(mode="json"),
                 },

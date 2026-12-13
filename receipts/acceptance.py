@@ -245,6 +245,10 @@ def write_report(results: list[RowResult], out_dir: Path) -> Path:
     return md
 
 
+def reader_month(cache: Path) -> float:
+    return Reader(cache, day_cap=0, month_cap=0).spent()[1]
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, default=Path.home() / "receipts/data/acceptance-2026-10")
@@ -255,6 +259,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--settings", type=Path, default=Path.home() / "receipts/data/settings.json")
     ap.add_argument("--pack", type=Path, help="also build the monthly pack into this folder")
     ap.add_argument("--cached-only", action="store_true", help="use cached readings only, no API calls")
+    ap.add_argument("--spend", type=float, default=0.0,
+                    help="USD this run may spend on new readings (default 0: cached readings only). Ask Antoine first.")
     args = ap.parse_args(argv)
 
     truth = load_truth(args.data / args.recap)
@@ -275,8 +281,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     # Arrival order: by date received, then recap number.
     incoming.sort(key=lambda i: (i.received_date or "", int(i.doc_id[1:])))
 
-    reader = Reader(args.data / "cache")
-    if args.cached_only:
+    reader = Reader(args.data / "cache", day_cap=args.spend, month_cap=args.spend + reader_month(args.data / "cache"))
+    if args.cached_only or args.spend <= 0:
         extractions = {}
         for inc in incoming:
             ex = reader.cached(inc.path)

@@ -25,3 +25,17 @@ def test_cache_lookup_matches_read(tmp_path):
     ex = Extraction(doc_type=DocType.invoice, is_expense_evidence=True, summary_fr="x")
     r._cache_path(r._digest([f])).write_text(json.dumps({"extraction": ex.model_dump(mode="json")}))
     assert r.cached(f) == ex and r.read(f) == ex  # read() hits the same cache entry, no API call
+
+
+def test_reading_stops_at_the_spending_cap(tmp_path):
+    import pytest
+
+    from receipts.reader import BudgetReached, Reader, cost_usd
+
+    assert round(cost_usd("claude-opus-5-5", 10_000, 1_000), 3) == 0.06
+    r = Reader(tmp_path, client=object(), day_cap=0.05, month_cap=10)
+    r._record(0.05)
+    f = tmp_path / "x.txt"
+    f.write_text("ticket")
+    with pytest.raises(BudgetReached):
+        r.read(f)  # no API call: the fake client would fail if it were used
