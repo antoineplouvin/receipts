@@ -275,3 +275,13 @@ def test_fuel_for_personal_car_is_a_mileage_allowance():
     # Antoine's own car: refunded as mileage allowance, never a company expense, no VAT.
     assert d.folder == Folder.duplicate_or_non_receipt and d.vat_recoverable == 0.0
     assert Flag.personal_vehicle in d.flags and not d.needs_review
+
+
+def test_german_seller_charging_french_rate_is_french_vat():
+    from receipts.models import VatLine
+
+    e = ex(supplier_name="DeepL SE", supplier_country="DE", vat_country="DE", total_incl_vat=12.0, vat_total=2.0,
+           vat_lines=[VatLine(rate_percent=20, base_excl_vat=10.0, vat_amount=2.0)],
+           items=[Item(description="Pro", amount_incl_vat=12.0, kind=ItemKind.service)])
+    d = decide(e, ctx())
+    assert Flag.oss_french_vat in d.flags and Flag.foreign_vat not in d.flags

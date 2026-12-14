@@ -194,13 +194,14 @@ class Reader:
         blocks.append({"type": "text", "text": "Read this document and fill in the structure."})
 
         try:
+            # Server-side refusal fallback exists for Opus/Sonnet, not for Haiku.
+            fallback = {} if "haiku" in MODEL else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
             response = self.client.beta.messages.parse(
                 model=MODEL,
                 max_tokens=16000,
                 system=SYSTEM_PROMPT,
                 output_config={"effort": EFFORT},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
+                **fallback,
                 messages=[{"role": "user", "content": blocks}],
                 output_format=wire_model(Extraction),
             )

@@ -101,6 +101,26 @@ class Vehicle:
     registered_to: str = ""  # carte grise C.1 holder, as Antoine gave it
 
 
+# VAT rates in force in the countries we buy from most (2026). Only used to tell a French rate charged by a
+# foreign seller (OSS) from the seller's own VAT. A country missing here is never second-guessed.
+COUNTRY_VAT_RATES = {
+    "DE": {19, 7}, "IT": {22, 10, 5, 4}, "ES": {21, 10, 4}, "BE": {21, 12, 6}, "NL": {21, 9},
+    "IE": {23, 13.5, 9, 4.8}, "LU": {17, 14, 8, 3}, "PT": {23, 13, 6}, "DK": {25}, "SE": {25, 12, 6},
+    "PL": {23, 8, 5}, "CZ": {21, 12}, "CH": {8.1, 3.8, 2.6}, "NO": {25, 15, 12},
+}
+FR_VAT_RATES = {20, 10, 5.5, 2.1}
+
+
+def _fmt_rate(r) -> str:
+    return f"{r:g}".replace(".", ",")
+
+
+def _french_rate_only(ex, country: str) -> bool:
+    own = COUNTRY_VAT_RATES.get(country)
+    rates = [l.rate_percent for l in ex.vat_lines if l.rate_percent]
+    return bool(own and rates) and all(r in FR_VAT_RATES and r not in own for r in rates)
+
+
 def load_settings(path) -> "Settings":
     """Settings file outside git (cpn-ops: ~/receipts/data/settings.json; NAS: the app's config)."""
     import json
@@ -292,6 +312,13 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     if ex.vat_exemption_mention and vat_charged == 0:
         flags.append(Flag.vat_exempt_supplier)
         notes.append(ex.vat_exemption_mention)
+
+    # A foreign seller charging a French rate that its own country does not have (DeepL, DE, 20 %) is charging
+    # French VAT (OSS), whatever country the reader named.
+    if vat_country and vat_country != home and _french_rate_only(ex, vat_country):
+        notes.append(f"Taux {', '.join(_fmt_rate(l.rate_percent) for l in ex.vat_lines)} % : taux français, pas un taux "
+                     f"{vat_country} : TVA française")
+        vat_country = home
 
     recoverable = 0.0
     if vat_charged and currency == "EUR":
