@@ -180,9 +180,15 @@ def build(period: str, store_dir: Path, pl_dir: Path, out: Path, settings_path: 
     paid_by_bank = {e.doc_id for e in expenses if e.bank is not None}
 
     def payment(d) -> str:
+        from .models import Folder
+
+        if d.decision.folder == Folder.duplicate_or_non_receipt:
+            return ""
         if d.id in paid_by_bank:
-            return "Payée"
-        return "Payée (reçue sur receipts@)" if d.mailbox == "receipts" else "À payer (invoices@)"
+            return "Payée (vue en banque)"
+        if d.source == "pennylane":
+            return "Payée (Pennylane)" if d.mailbox == "receipts" else "À payer (Pennylane)"
+        return "Payée (reçue sur receipts@)" if d.mailbox == "receipts" else "À payer (reçue sur invoices@)"
 
     items = [PackItem(d.id, store.path(d), d.decision, d.extraction, d.received_date, payment=payment(d)) for d in docs]
     root = build_pack(items, period, out, overwrite=True)
