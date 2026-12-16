@@ -158,6 +158,22 @@ def build(period: str, store_dir: Path, pl_dir: Path, out: Path, settings_path: 
     print("decided:", app.decide_recent(days=400))
 
     docs = [d for d in store.list() if d.decision and (d.received_date or "").startswith(period)]
+    # Late arrivals (Antoine, 16 Dec 2026: November invoices found and sent in December): a document received
+    # after the month but dated in it goes into this month's pack, decided as if it had come in time.
+    from .models import Folder
+    from .rules import DocContext, decide
+
+    late = []
+    for d in store.list():
+        if (d.decision and (d.received_date or "") > period + "-31" and (d.decision.real_date or "").startswith(period)
+                and d.decision.folder != Folder.duplicate_or_non_receipt):
+            d.decision = decide(d.extraction, DocContext(doc_id=d.id, received_date=f"{period}-28", period=period,
+                                                         vehicle_plate=d.vehicle_plate, captured_by=d.captured_by),
+                                settings)
+            d.decision.notes.append(f"Reçue le {d.received_date} (envoyée après la clôture du mois)")
+            late.append(d)
+    docs += late
+    print("late arrivals added:", len(late))
     unread = [d for d in store.list() if (d.received_date or "").startswith(period) and not d.decision]
 
     # VAT report: every document read (payment in the month can be for an older document).
@@ -172,7 +188,8 @@ def build(period: str, store_dir: Path, pl_dir: Path, out: Path, settings_path: 
     raw_ci = json.loads((pl_dir / "customer_invoices_raw.json").read_text())
     invoices = [i for i in (CustomerInvoice.from_pennylane(shape_customer_invoice(d)) for d in raw_ci
                             if d.get("status") != "archived" and not d.get("draft")) if i]
-    expenses = [Expense(d.id, d.extraction, d.decision, d.vehicle_plate) for d in store.list() if d.decision]
+    expenses = [Expense(d.id, d.extraction, d.decision, d.vehicle_plate, to_pay=d.mailbox == "invoices")
+                for d in store.list() if d.decision]
     expenses += list(extra_expenses)
     rep = build_report(period, expenses, tx, invoices, previous_credit=previous_credit,
                        vehicle_names={v.plate: v.name for v in settings.vehicles},

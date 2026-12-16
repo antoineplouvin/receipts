@@ -80,3 +80,19 @@ def test_card_fed_twice_and_on_statement_date_counts_once():
     kept = dedupe_card_lines(lines)
     assert sorted((l.label, l.date) for l in kept) == [("CLAUDE SUB", "2027-03-16"), ("HOSTING", "2027-03-31"),
                                                        ("HOSTING", "2027-03-31"), ("SUPPLIER", "2027-03-10")]
+
+
+def test_invoice_to_pay_waits_for_the_bank():
+    from receipts.vat import Expense, unconfirmed_payment_date
+    e = exp("a", 120.0, 20.0, method=PaymentMethod.unknown, date="2026-11-20")
+    assert unconfirmed_payment_date(e) == "2026-11-20"
+    e.to_pay = True  # came in on invoices@
+    assert unconfirmed_payment_date(e) is None
+
+
+def test_direct_debit_not_in_bank_is_not_paid():
+    from receipts.vat import unconfirmed_payment_date
+    e = exp("a", 120.0, 20.0, method=PaymentMethod.direct_debit, date="2026-10-31", pay="2026-11-20")
+    assert unconfirmed_payment_date(e) == "2026-11-20"
+    assert unconfirmed_payment_date(e, bank_until="2026-11-10") == "2026-11-20"
+    assert unconfirmed_payment_date(e, bank_until="2026-12-16") is None

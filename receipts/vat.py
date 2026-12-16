@@ -97,6 +97,7 @@ class Expense:
     paid_on: Optional[str] = None
     paid_confirmed: bool = False
     note: str = ""
+    to_pay: bool = False  # came in on invoices@: not paid until the bank shows it
 
 
 # ---------------------------------------------------------------------------------- bank matching
@@ -195,12 +196,17 @@ def match_expenses(expenses: list[Expense], bank: list[BankLine]) -> list[BankLi
     return [b for b in out if b.id not in used]
 
 
-def unconfirmed_payment_date(e: Expense) -> Optional[str]:
+def unconfirmed_payment_date(e: Expense, bank_until: Optional[str] = None) -> Optional[str]:
     """Without a bank line: card / online purchases are paid on their date; invoices to pay
-    by transfer or direct debit wait for the bank (their 'payment date' is often a due date)."""
+    by transfer or direct debit wait for the bank (their 'payment date' is often a due date).
+    Invoices received on invoices@ (to pay) always wait for the bank."""
+    if e.to_pay:
+        return None
     if e.ex.payment_method in (PaymentMethod.card, PaymentMethod.paypal, PaymentMethod.cash, PaymentMethod.unknown):
         return e.ex.payment_date or e.ex.issue_date
     if e.ex.payment_method == PaymentMethod.direct_debit and e.ex.payment_date:
+        if bank_until and e.ex.payment_date <= bank_until:
+            return None  # the bank covers that day and shows no debit: not paid (yet)
         return e.ex.payment_date  # scheduled debit date (to confirm with the bank)
     return None
 
@@ -310,9 +316,10 @@ def build_report(month: str, expenses: list[Expense], bank: list[BankLine], invo
         e.eur_vat_recoverable = e.dec.vat_recoverable or 0.0
         e.eur_vat_charged = e.dec.vat_charged or 0.0
     leftover = match_expenses(expenses, bank)
+    bank_until = max((b.date for b in bank), default=None)
     for e in expenses:
         if not e.paid_on:
-            e.paid_on = unconfirmed_payment_date(e)
+            e.paid_on = unconfirmed_payment_date(e, bank_until)
 
     for e in expenses:
         ex, dec = e.ex, e.dec
