@@ -101,7 +101,8 @@ class Expense:
 
 # ---------------------------------------------------------------------------------- bank matching
 
-OWN_TRANSFER = re.compile(r"E\.U\.R\.L\.\s+ANTOINE PLOUVIN|^Moved .* to|PRELEVEMENT CARTE|Cashback", re.I)
+OWN_TRANSFER = re.compile(r"E\.U\.R\.L\.\s+ANTOINE PLOUVIN|^Moved .* to|PRELEVEMENT CARTE|Cashback|^Topped up account|vers Wise Europe", re.I)
+TAX_PAYMENT = re.compile(r"DIRECTION GENERALE DES FIN|DGFIP|TRESOR PUBLIC|IMPOTS", re.I)
 NO_VAT_EXPECTED = re.compile(r"ALLIANZ|ABEILLE|ASSURANCE|Wise Charges|service fee|AGIOS|COTIS", re.I)
 
 
@@ -255,10 +256,49 @@ class VatReport:
                 "missing_documents_amount": r2(sum(x.ttc for x in self.missing_documents))}
 
 
+_CARD_NO = re.compile(r"(\d{4})\s+MR\b|(\d{4})\s*$")
+
+
+def _is_month_end(d: str) -> bool:
+    x = date.fromisoformat(d)
+    return (x + timedelta(days=1)).day == 1
+
+
+def dedupe_card_lines(bank: list[BankLine]) -> list[BankLine]:
+    """Pennylane feeds the same card twice (two accounts with the same last 4 digits), and each feed holds a
+    purchase once on its purchase date and once on the card statement date (month end). Keep one line per
+    real purchase: as many as the biggest count seen in any one copy, purchase-dated lines first."""
+    from collections import defaultdict
+
+    def card(l: BankLine) -> Optional[str]:
+        if l.kind != "card":
+            return None
+        m = _CARD_NO.search(l.account)
+        return (m.group(1) or m.group(2)) if m else l.account
+
+    out = [l for l in bank if card(l) is None]
+    groups: dict = defaultdict(lambda: defaultdict(lambda: {"p": [], "s": []}))
+    for l in bank:
+        c = card(l)
+        if c is None:
+            continue
+        key = (c, l.date[:7], round(l.amount, 2), norm_name(l.label)[:40])
+        groups[key][l.account]["s" if _is_month_end(l.date) else "p"].append(l)
+    for per_account in groups.values():
+        n = max(max(len(v["p"]), len(v["s"])) for v in per_account.values())
+        purchase = max((v["p"] for v in per_account.values()), key=len)
+        statement = max((v["s"] for v in per_account.values()), key=len)
+        keep = sorted(purchase, key=lambda l: l.date)[:n]
+        keep += statement[: n - len(keep)]
+        out += keep
+    return out
+
+
 def build_report(month: str, expenses: list[Expense], bank: list[BankLine], invoices: list[CustomerInvoice],
                  previous_credit: Optional[float] = None, vehicle_names: Optional[dict] = None,
                  default_plate: Optional[str] = None) -> VatReport:
     rep = VatReport(month, previous_credit=previous_credit)
+    bank = dedupe_card_lines(bank)
     if previous_credit is None:
         rep.alerts.append("Crédit de TVA du mois précédent inconnu : à reprendre de la CA3 précédente (ligne 27).")
     in_month = lambda d: bool(d) and d.startswith(month)  # noqa: E731
@@ -325,6 +365,10 @@ def build_report(month: str, expenses: list[Expense], bank: list[BankLine], invo
         line = Line(b.date, b.label[:80], "", -b.amount, -b.amount, 0.0, "", b.category)
         if NO_VAT_EXPECTED.search(b.label) or b.category in ("Assurance", "Frais bancaires"):
             continue
+        if TAX_PAYMENT.search(b.label):
+            rep.alerts.append(f"Paiement aux impôts le {b.date} : {-b.amount:,.2f} € (TVA ou impôt déclaré, pas une "
+                              "dépense ; à rapprocher de la déclaration)".replace(",", " "))
+            continue
         if b.label.upper().startswith("PRELEVEMENT"):
             line.status = "Prélèvement non rapproché"
             rep.unmatched_debits.append(line)
@@ -338,7 +382,7 @@ def build_report(month: str, expenses: list[Expense], bank: list[BankLine], invo
     for b in sorted(bank, key=lambda x: x.date):
         if b.amount <= 0 or b.kind == "card" or OWN_TRANSFER.search(b.label):
             continue
-        numbers = [n for n in INVOICE_NO.findall(b.label) if n in by_no]
+        numbers = list(dict.fromkeys(n for n in INVOICE_NO.findall(b.label) if n in by_no))
         if not numbers:
             same = [i for i in invoices if i.number not in paid and i.ttc > 0 and not i.archived
                     and abs(i.ttc - b.amount) <= 0.01 and i.date <= b.date]

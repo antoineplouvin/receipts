@@ -66,3 +66,17 @@ def test_reverse_charge_on_invoice_date_and_foreign_currency_from_bank():
     (line,) = rep.deductible
     assert (line.ttc, line.vat, line.status) == (20.0, 3.33, "À valider")  # EUR from the bank, VAT scaled
     assert rep.foreign_vat == {"IT": rep.foreign_vat["IT"]} and rep.foreign_vat["IT"][0].vat == 10.0
+
+
+def test_card_fed_twice_and_on_statement_date_counts_once():
+    from receipts.vat import dedupe_card_lines
+
+    a, b = "Carte 1111XXXXXX0338 MR X", "Carte 1111******0338 MR X"
+    lines = [bank(1, "2027-03-16", "CLAUDE SUB", -90.0, a), bank(2, "2027-03-16", "CLAUDE SUB", -90.0, b),
+             bank(3, "2027-03-31", "CLAUDE SUB", -90.0, a), bank(4, "2027-03-31", "CLAUDE SUB", -90.0, b),
+             bank(5, "2027-03-31", "HOSTING", -20.0, a), bank(6, "2027-03-31", "HOSTING", -20.0, b),
+             bank(7, "2027-03-31", "HOSTING", -20.0, b),  # two real purchases of 20
+             bank(8, "2027-03-10", "SUPPLIER", -50.0)]
+    kept = dedupe_card_lines(lines)
+    assert sorted((l.label, l.date) for l in kept) == [("CLAUDE SUB", "2027-03-16"), ("HOSTING", "2027-03-31"),
+                                                       ("HOSTING", "2027-03-31"), ("SUPPLIER", "2027-03-10")]

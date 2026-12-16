@@ -39,6 +39,7 @@ class PackItem:
     decision: Decision
     extraction: Optional[Extraction] = None
     received_date: Optional[str] = None
+    payment: str = ""  # "Payée" / "À payer"
 
 
 def money_fr(x: Optional[float]) -> str:
@@ -160,7 +161,7 @@ def write_recap(placed: list[tuple[PackItem, str]], period: str, path: Path) -> 
 
     ws2 = wb.create_sheet("Achats")
     head = ["Dossier", "Date réelle", "Fournisseur", "Référence", "TTC", "Devise", "TVA facturée", "TVA récupérable",
-            "Statut", "Signalements", "Remarque", "Fichier"]
+            "Statut", "Paiement", "Signalements", "Remarque", "Fichier"]
     ws2.append(head)
     fill = PatternFill("solid", fgColor="2B2D31")
     for c in ws2[1]:
@@ -170,13 +171,13 @@ def write_recap(placed: list[tuple[PackItem, str]], period: str, path: Path) -> 
         d = it.decision
         ws2.append([
             FOLDER_LABEL[d.folder], d.real_date, d.supplier, d.reference, d.total_incl_vat, d.currency, d.vat_charged,
-            d.vat_recoverable, d.status.value, ", ".join(f.value for f in d.flags),
+            d.vat_recoverable, d.status.value, it.payment, ", ".join(f.value for f in d.flags),
             "; ".join(n for n in d.notes if not n.startswith("Lecture :")), rel,
         ])
-    for col, w in zip("ABCDEFGHIJKL", (24, 12, 28, 22, 11, 7, 11, 13, 12, 28, 60, 60)):
+    for col, w in zip("ABCDEFGHIJKLM", (24, 12, 28, 22, 11, 7, 11, 13, 12, 22, 28, 60, 60)):
         ws2.column_dimensions[col].width = w
     for row in ws2.iter_rows(min_row=2):
-        row[10].alignment = Alignment(wrap_text=True, vertical="top")
+        row[11].alignment = Alignment(wrap_text=True, vertical="top")
     ws2.freeze_panes = "A2"
     ws2.auto_filter.ref = ws2.dimensions
     wb.save(path)
