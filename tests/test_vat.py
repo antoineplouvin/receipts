@@ -64,7 +64,7 @@ def test_reverse_charge_on_invoice_date_and_foreign_currency_from_bank():
     assert [(x.who, x.vat, x.status) for x in rep.reverse_charge] == [("Supplier", 20.0, "Non payée")]
     assert rep.totals["deductible_total"] == rep.totals["deductible"] + 20.0  # both sides
     (line,) = rep.deductible
-    assert (line.ttc, line.vat, line.status) == (20.0, 3.33, "À valider")  # EUR from the bank, VAT scaled
+    assert (line.ttc, line.vat, line.status) == (20.0, 3.33, "OK")  # EUR from the bank, VAT scaled
     assert rep.foreign_vat == {"IT": rep.foreign_vat["IT"]} and rep.foreign_vat["IT"][0].vat == 10.0
 
 

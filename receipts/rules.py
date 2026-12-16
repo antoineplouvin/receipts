@@ -328,7 +328,7 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
         else:
             if supplier_country and supplier_country != home:
                 flags.append(Flag.oss_french_vat)
-                notes.append("TVA FR facturée par un prestataire étranger (OSS) : donner le n° TVA intracom au fournisseur")
+                notes.append("TVA FR facturée par un vendeur étranger (OSS) : déduite comme une TVA française")
             base = item_total or (ex.total_incl_vat or 0.0)
             excluded = personal_amount + nature_amount
             if is_fuel:
@@ -374,8 +374,12 @@ def decide(ex: Extraction, ctx: DocContext, settings: Settings = Settings()) -> 
     status = Status.ok
     if {Flag.personal_items, Flag.shop_items_on_fuel, Flag.card_slip_only, Flag.not_an_invoice} & set(flags):
         status = Status.note
-    if {Flag.oss_french_vat, Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller} & set(flags):
+    # French VAT charged by a foreign seller (OSS): deducted like any French VAT. Many sellers (Bambu Lab)
+    # offer no way to buy without VAT even with a VAT number (Antoine, 16 Dec 2026), so it is not held back.
+    if {Flag.same_label_twice, Flag.unknown_traveller, Flag.personal_traveller} & set(flags):
         status = Status.to_check
+    if Flag.oss_french_vat in flags and Flag.foreign_currency in flags:
+        status = Status.to_check  # the EUR VAT comes from the bank line
 
     # Fuel for Antoine's own car (Antoine, 10 Dec 2026): paid with his personal card and refunded as a
     # mileage allowance, so the ticket is never booked as a company expense and no VAT is recovered.

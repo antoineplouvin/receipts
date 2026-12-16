@@ -33,9 +33,9 @@ def test_foreign_vat_not_recoverable():  # Austrian vignette, Pennylane had book
     assert d.folder == Folder.without_vat and d.vat_recoverable == 0 and Flag.foreign_vat in d.flags
 
 
-def test_oss_french_vat_from_foreign_seller_goes_to_review():  # DeepL / Infomaniak
+def test_oss_french_vat_from_foreign_seller_is_deducted():  # DeepL / Infomaniak, Bambu Lab
     d = decide(ex(supplier_country="DE", vat_country="FR", total_incl_vat=6.0, vat_total=1.0), ctx())
-    assert d.folder == Folder.with_vat and d.status == Status.to_check and d.vat_recoverable == 1.0
+    assert d.folder == Folder.with_vat and d.status == Status.ok and d.vat_recoverable == 1.0
     assert Flag.oss_french_vat in d.flags
 
 

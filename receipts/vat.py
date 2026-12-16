@@ -342,9 +342,7 @@ def build_report(month: str, expenses: list[Expense], bank: list[BankLine], invo
         if not paid_here:
             continue
         status = "OK" if e.paid_confirmed else "Paiement non vu en banque"
-        if Flag.oss_french_vat in dec.flags:
-            status = "À valider"
-        note = "; ".join(x for x in [e.note, "TVA FR facturée par un prestataire étranger (OSS)"
+        note = "; ".join(x for x in [e.note, "TVA FR facturée par un vendeur étranger (OSS)"
                                      if Flag.oss_french_vat in dec.flags else ""] if x)
         if dec.folder == Folder.fuel:
             line = Line(e.paid_on, who, ref, ttc, r2(ttc - e.eur_vat_recoverable), e.eur_vat_recoverable, status,
