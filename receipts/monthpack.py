@@ -194,6 +194,14 @@ def build(period: str, store_dir: Path, pl_dir: Path, out: Path, settings_path: 
     rep = build_report(period, expenses, tx, invoices, previous_credit=previous_credit,
                        vehicle_names={v.plate: v.name for v in settings.vehicles},
                        default_plate=next((v.plate for v in settings.vehicles if v.kind == "utility"), None))
+    # Our own sales invoices: VAT treatment against the customer's country and VAT number (16 Dec 2026).
+    cfile = pl_dir / "customers.json"
+    if cfile.exists():
+        from .salescheck import check_sales
+
+        rep.alerts += check_sales(raw_ci, json.loads(cfile.read_text()), period)
+    else:
+        rep.alerts.append("Contrôle TVA des factures clients non fait : liste des clients Pennylane absente")
     paid_by_bank = {e.doc_id for e in expenses if e.bank is not None}
 
     def payment(d) -> str:
